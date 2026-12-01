@@ -1,0 +1,24 @@
+<%- include('partials/head', { titulo: 'Préstamos' }) %>
+<h1>Préstamos y retiros</h1>
+<nav class="pestanas pestanas-link">
+  <a class="pestana <%= vista === 'activos' ? 'activa' : '' %>" href="?vista=activos">Activos</a>
+  <a class="pestana <%= vista === 'vencidos' ? 'activa' : '' %>" href="?vista=vencidos">Vencidos</a>
+  <a class="pestana <%= vista === 'historial' ? 'activa' : '' %>" href="?vista=historial">Historial</a>
+</nav>
+<form class="filtros" method="get">
+  <input type="hidden" name="vista" value="<%= vista %>">
+  <input type="search" name="q" value="<%= q %>" placeholder="Buscar por título, persona, DNI o curso">
+  <select name="tipo">
+    <option value="">Libros y kits</option>
+    <option value="libro" <%= tipo === 'libro' ? 'selected' : '' %>>Solo libros</option>
+    <option value="kits" <%= tipo === 'kits' ? 'selected' : '' %>>Solo kits y herramientas</option>
+  </select>
+  <button class="btn btn-sec">Filtrar</button>
+  <a class="btn btn-sec" href="?vista=<%= vista %>&tipo=<%= tipo %>&q=<%= encodeURIComponent(q) %>&formato=csv">Descargar planilla</a>
+</form>
+<% if (!prestamos.length) { %>
+  <p class="vacio">No hay nada para mostrar.</p>
+<% } else { %>
+  <%- include('partials/tabla-prestamos', { lista: prestamos, conDevuelto: vista === 'historial' }) %>
+<% } %>
+<%- include('partials/foot') %>

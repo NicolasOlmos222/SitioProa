@@ -1,0 +1,59 @@
+<%- include('partials/head', { titulo: 'Inicio' }) %>
+<section class="bloque bloque-escaner">
+  <h1>¿Qué vas a prestar o devolver?</h1>
+  <%- include('partials/escaner', { codigo: '' }) %>
+</section>
+
+<div class="cifras">
+  <div><b><%= stats.afuera %></b><span>afuera ahora</span></div>
+  <div class="<%= vencidos.length ? 'cifra-alerta' : '' %>"><b><%= vencidos.length %></b><span>vencidos</span></div>
+  <div><b><%= stats.libros %></b><span>libros</span></div>
+  <div><b><%= stats.kits %></b><span>kits y herramientas</span></div>
+  <div><b><%= stats.estudiantes %></b><span>estudiantes</span></div>
+</div>
+
+<% if (user.rol === 'docente' && misKits.length) { %>
+<section class="bloque">
+  <h2>Lo que tenés retirado</h2>
+  <%- include('partials/tabla-prestamos', { lista: misKits }) %>
+</section>
+<% } %>
+
+<% if (vencidos.length) { %>
+<section class="bloque bloque-alerta">
+  <h2>Vencidos</h2>
+  <%- include('partials/tabla-prestamos', { lista: vencidos }) %>
+</section>
+<% } %>
+
+<section class="bloque">
+  <div class="titulo-con-accion">
+    <h2>Préstamos y retiros activos</h2>
+    <a href="/prestamos">Ver todos</a>
+  </div>
+  <% if (!activos.length) { %>
+    <p class="vacio">No hay nada afuera en este momento.</p>
+  <% } else { %>
+    <%- include('partials/tabla-prestamos', { lista: activos.slice(0, 15) }) %>
+  <% } %>
+</section>
+
+<% if (ultimos.length) { %>
+<section class="bloque">
+  <h2>Últimos movimientos</h2>
+  <ul class="movimientos">
+  <% for (const m of ultimos) { %>
+    <li>
+      <span class="mov-fecha"><%= fmtFecha(m.devuelto_en || m.salida, true) %></span>
+      <% if (m.devuelto_en) { %>
+        <span class="mov-tipo mov-vuelve">Volvió</span>
+      <% } else { %>
+        <span class="mov-tipo mov-sale"><%= m.tipo === 'libro' ? 'Préstamo' : 'Retiro' %></span>
+      <% } %>
+      <a href="/items/<%= m.item_id %>"><%= m.titulo %></a> — <%= nombreCompleto(m) %>
+    </li>
+  <% } %>
+  </ul>
+</section>
+<% } %>
+<%- include('partials/foot') %>

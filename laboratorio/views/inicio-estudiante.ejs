@@ -1,0 +1,29 @@
+<%- include('partials/head', { titulo: 'Mis préstamos' }) %>
+<section class="bloque">
+  <h1>Hola, <%= user.nombre %></h1>
+  <% const act = prestamos.filter(p => !p.devuelto_en); %>
+  <% if (!act.length) { %>
+    <p class="vacio">No tenés libros prestados ahora.</p>
+  <% } else { %>
+    <p>Tenés <%= act.length %> <%= act.length === 1 ? 'libro' : 'libros' %> en préstamo.</p>
+    <ul class="fichas">
+    <% for (const p of act) { const venc = p.vence && p.vence < hoy; %>
+      <li class="ficha <%= venc ? 'ficha-vencida' : '' %>">
+        <strong><%= p.titulo %></strong>
+        <% if (p.autor) { %><span class="gris"><%= p.autor %></span><% } %>
+        <span>Devolver antes del <b><%= fmtFecha(p.vence) %></b><% if (venc) { %> · <span class="sello sello-vencido">Vencido</span><% } %></span>
+      </li>
+    <% } %>
+    </ul>
+  <% } %>
+</section>
+<% const hist = prestamos.filter(p => p.devuelto_en); if (hist.length) { %>
+<section class="bloque">
+  <h2>Ya devueltos</h2>
+  <div class="tabla-scroll"><table class="tabla">
+    <thead><tr><th>Libro</th><th>Lo pediste</th><th>Lo devolviste</th></tr></thead>
+    <tbody><% for (const p of hist) { %><tr><td><%= p.titulo %></td><td><%= fmtFecha(p.salida) %></td><td><%= fmtFecha(p.devuelto_en) %></td></tr><% } %></tbody>
+  </table></div>
+</section>
+<% } %>
+<%- include('partials/foot') %>

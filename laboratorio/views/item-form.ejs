@@ -1,0 +1,32 @@
+<%- include('partials/head', { titulo: item.id ? 'Editar ítem' : 'Nuevo ítem' }) %>
+<section class="bloque">
+  <h1><%= item.id ? 'Editar ítem' : 'Cargar ítem nuevo' %></h1>
+  <% if (error) { %><div class="aviso aviso-error"><%= error %></div><% } %>
+  <form method="post" action="<%= item.id ? '/items/' + item.id : '/items' %>" class="form" autocomplete="off">
+    <fieldset class="tipos">
+      <legend>¿Qué es?</legend>
+      <% for (const t of ['libro', 'kit', 'herramienta']) { %>
+        <label class="opcion"><input type="radio" name="tipo" value="<%= t %>" <%= item.tipo === t ? 'checked' : '' %>> <%= tipoLabel(t) %></label>
+      <% } %>
+    </fieldset>
+    <label>Código de barras
+      <div class="escaner-fila">
+        <input name="codigo" id="codigo-item" value="<%= item.codigo || '' %>" required <%= item.codigo ? '' : 'autofocus' %> placeholder="Pasá el lector sobre la etiqueta">
+        <button type="button" class="btn btn-sec" data-camara="codigo-item">Cámara</button>
+      </div>
+    </label>
+    <label>Título / nombre <input name="titulo" value="<%= item.titulo || '' %>" required <%= item.codigo && !item.id ? 'autofocus' : '' %>></label>
+    <div class="grilla-2">
+      <label><span>Autor <small>(libros)</small></span><input name="autor" value="<%= item.autor || '' %>"></label>
+      <label>Editorial / marca <input name="editorial" value="<%= item.editorial || '' %>"></label>
+    </div>
+    <label>Ubicación <input name="ubicacion" value="<%= item.ubicacion || '' %>" placeholder="Ej.: Estante 3, Armario de robótica"></label>
+    <label>Descripción o contenido del kit <textarea name="descripcion" rows="4" placeholder="Ej.: 1 placa Arduino Uno, 1 protoboard, 20 cables…"><%= item.descripcion || '' %></textarea></label>
+    <div class="acciones">
+      <button class="btn" type="submit">Guardar</button>
+      <% if (!item.id) { %><button class="btn btn-sec" type="submit" name="otro" value="1">Guardar y cargar otro</button><% } %>
+      <a href="<%= item.id ? '/items/' + item.id : '/items' %>">Cancelar</a>
+    </div>
+  </form>
+</section>
+<%- include('partials/foot') %>

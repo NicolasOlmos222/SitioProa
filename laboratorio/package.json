@@ -1,0 +1,22 @@
+{
+  "name": "biblioteca-proa",
+  "version": "1.0.0",
+  "description": "Préstamos de libros y retiro de kits de robótica",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "html5-qrcode": "^2.3.8"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  }
+}

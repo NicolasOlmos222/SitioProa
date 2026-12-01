@@ -1,0 +1,14 @@
+<%- include('partials/head', { titulo: 'Mi cuenta' }) %>
+<section class="bloque estrecho">
+  <h1>Mi cuenta</h1>
+  <p><b><%= nombreCompleto(user) %></b> · <%= rolLabel(user.rol) %><%= user.usuario ? ' · usuario ' + user.usuario : '' %></p>
+  <h2>Cambiar contraseña</h2>
+  <% if (error) { %><div class="aviso aviso-error"><%= error %></div><% } %>
+  <form method="post" action="/cuenta" class="form">
+    <label>Contraseña actual <input type="password" name="actual" autocomplete="current-password" required></label>
+    <label>Nueva contraseña <input type="password" name="nueva" autocomplete="new-password" minlength="6" required></label>
+    <label>Repetir nueva <input type="password" name="repetir" autocomplete="new-password" minlength="6" required></label>
+    <button class="btn" type="submit">Guardar</button>
+  </form>
+</section>
+<%- include('partials/foot') %>

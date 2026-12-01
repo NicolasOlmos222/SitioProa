@@ -1,0 +1,3 @@
+<% if (!it.activo) { %><span class="sello sello-baja">De baja</span>
+<% } else if (it.prestamo_id || (typeof prestado !== 'undefined' && prestado)) { %><span class="sello sello-afuera"><%= it.tipo === 'libro' ? 'Prestado' : 'Retirado' %></span>
+<% } else { %><span class="sello sello-ok">Disponible</span><% } %>

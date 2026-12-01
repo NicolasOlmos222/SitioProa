@@ -1,0 +1,37 @@
+<%- include('partials/head', { titulo: nombreCompleto(persona) }) %>
+<p class="migas"><a href="/personas?rol=<%= persona.rol %>"><%= rolLabel(persona.rol) %></a></p>
+<section class="bloque">
+  <div class="titulo-con-accion">
+    <h1><%= persona.apellido %>, <%= persona.nombre %></h1>
+    <% if (!persona.activo) { %><span class="sello sello-baja">Desactivado</span><% } %>
+  </div>
+  <dl class="datos">
+    <div><dt>Rol</dt><dd><%= rolLabel(persona.rol) %></dd></div>
+    <% if (persona.dni) { %><div><dt>DNI</dt><dd><%= persona.dni %></dd></div><% } %>
+    <% if (persona.curso) { %><div><dt>Curso</dt><dd><%= persona.curso %></dd></div><% } %>
+    <% if (persona.usuario) { %><div><dt>Usuario</dt><dd><%= persona.usuario %></dd></div><% } %>
+    <% if (persona.telefono) { %><div><dt>Teléfono</dt><dd><%= persona.telefono %></dd></div><% } %>
+    <% if (persona.email) { %><div><dt>Email</dt><dd><%= persona.email %></dd></div><% } %>
+    <% if (user.rol === 'admin') { %><div><dt>Puede entrar al sistema</dt><dd><%= persona.password_hash ? 'Sí' : 'No' %></dd></div><% } %>
+    <div><dt>Registrado</dt><dd><%= fmtFecha(persona.creado_en) %></dd></div>
+  </dl>
+  <% if (user.rol === 'admin') { %>
+  <p class="acciones">
+    <a class="btn btn-sec" href="/personas/<%= persona.id %>/editar">Editar</a>
+    <% if (persona.id !== user.id) { %>
+    <form method="post" action="/personas/<%= persona.id %>/activo" class="en-linea" data-confirmar="<%= persona.activo ? '¿Desactivar a esta persona?' : '¿Reactivar a esta persona?' %>">
+      <button class="btn btn-sec <%= persona.activo ? 'btn-peligro' : '' %>"><%= persona.activo ? 'Desactivar' : 'Reactivar' %></button>
+    </form>
+    <% } %>
+  </p>
+  <% } %>
+</section>
+<section class="bloque">
+  <h2>Préstamos y retiros</h2>
+  <% if (!prestamos.length) { %>
+    <p class="vacio">Todavía no se llevó nada.</p>
+  <% } else { %>
+    <%- include('partials/tabla-prestamos', { lista: prestamos, conDevuelto: true }) %>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

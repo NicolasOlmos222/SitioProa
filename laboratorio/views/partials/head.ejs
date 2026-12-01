@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#24453b">
+<title><%= typeof titulo !== 'undefined' && titulo ? titulo + ' · ' : '' %><%= institucion %></title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/app.css?v=1">
+</head>
+<body<% if (user && user.rol !== 'estudiante') { %> data-escaneo-global="1"<% } %>>
+<% if (user) { %>
+<header class="barra">
+  <div class="barra-in">
+    <a class="marca" href="/"><span class="marca-logo" aria-hidden="true"></span><%= institucion %></a>
+    <button class="menu-btn" type="button" aria-label="Menú" onclick="document.body.classList.toggle('menu-abierto')">Menú</button>
+    <nav class="nav">
+      <% if (user.rol === 'estudiante') { %>
+        <a href="/" class="<%= path === '/' ? 'activo' : '' %>">Mis préstamos</a>
+      <% } else { %>
+        <a href="/" class="<%= path === '/' ? 'activo' : '' %>">Inicio</a>
+        <a href="/escanear" class="<%= path.startsWith('/escanear') ? 'activo' : '' %>">Escanear</a>
+        <a href="/prestamos" class="<%= path.startsWith('/prestamos') ? 'activo' : '' %>">Préstamos</a>
+        <a href="/items" class="<%= path.startsWith('/items') ? 'activo' : '' %>">Catálogo</a>
+        <a href="/personas" class="<%= path.startsWith('/personas') ? 'activo' : '' %>"><%= user.rol === 'admin' ? 'Personas' : 'Estudiantes' %></a>
+        <% if (user.rol === 'admin') { %><a href="/importar" class="<%= path.startsWith('/importar') ? 'activo' : '' %>">Importar</a><% } %>
+      <% } %>
+      <span class="nav-sep"></span>
+      <a href="/cuenta" class="nav-user <%= path.startsWith('/cuenta') ? 'activo' : '' %>" title="Mi cuenta"><%= user.nombre %> <small><%= rolLabel(user.rol) %></small></a>
+      <form method="post" action="/logout" class="nav-salir"><button type="submit">Salir</button></form>
+    </nav>
+  </div>
+</header>
+<% } %>
+<main class="pagina">
+<% for (const f of flash) { %>
+  <div class="aviso aviso-<%= f.tipo %>" role="status"><%= f.texto %></div>
+<% } %>

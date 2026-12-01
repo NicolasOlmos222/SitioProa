@@ -1,0 +1,42 @@
+<% const esAdmin = user.rol === 'admin'; const editando = !!persona.id; %>
+<%- include('partials/head', { titulo: editando ? 'Editar persona' : 'Nueva persona' }) %>
+<section class="bloque">
+  <h1><%= editando ? 'Editar datos' : (persona.rol === 'docente' ? 'Agregar docente' : persona.rol === 'admin' ? 'Agregar administrador' : 'Agregar estudiante') %></h1>
+  <% if (error) { %><div class="aviso aviso-error"><%= error %></div><% } %>
+  <form method="post" action="<%= editando ? '/personas/' + persona.id : '/personas' %>" class="form" autocomplete="off" id="form-persona">
+    <% if (esAdmin) { %>
+    <fieldset class="tipos">
+      <legend>Rol</legend>
+      <% for (const r of ['estudiante', 'docente', 'admin']) { %>
+        <label class="opcion"><input type="radio" name="rol" value="<%= r %>" <%= persona.rol === r ? 'checked' : '' %>> <%= rolLabel(r) %></label>
+      <% } %>
+    </fieldset>
+    <% } else { %><input type="hidden" name="rol" value="estudiante"><% } %>
+    <div class="grilla-2">
+      <label>Nombre <input name="nombre" id="nuevo_nombre" value="<%= persona.nombre || '' %>" required autofocus></label>
+      <label>Apellido <input name="apellido" id="nuevo_apellido" value="<%= persona.apellido || '' %>" required></label>
+      <label>DNI <input name="dni" id="nuevo_dni" value="<%= persona.dni || '' %>" inputmode="numeric"></label>
+      <label data-solo="estudiante">Curso / división <input name="curso" value="<%= persona.curso || '' %>" placeholder="Ej.: 3° B"></label>
+      <label>Teléfono <input name="telefono" type="tel" value="<%= persona.telefono || '' %>"></label>
+      <label>Email <input name="email" type="email" value="<%= persona.email || '' %>"></label>
+    </div>
+    <% if (!editando) { %><p><button type="button" class="btn btn-sec btn-chico" data-camara-dni="1">Completar leyendo el DNI</button></p><% } %>
+    <% if (esAdmin) { %>
+    <fieldset class="acceso">
+      <legend>Acceso al sistema</legend>
+      <p class="nota" data-solo="estudiante">Para estudiantes es opcional: si le ponés contraseña puede entrar con su DNI a ver sus préstamos.</p>
+      <div class="grilla-2">
+        <label><span>Usuario <small>(o usar el DNI)</small></span><input name="usuario" value="<%= persona.usuario || '' %>" autocapitalize="none" placeholder="Ej.: mlopez"></label>
+        <label><%= editando ? 'Nueva contraseña' : 'Contraseña' %> <small><%= editando ? '(dejar vacío para no cambiar)' : '(mínimo 6)' %></small>
+          <input name="password" type="text" autocomplete="new-password"></label>
+      </div>
+    </fieldset>
+    <% } %>
+    <div class="acciones">
+      <button class="btn" type="submit">Guardar</button>
+      <% if (!editando) { %><button class="btn btn-sec" type="submit" name="otro" value="1">Guardar y agregar otro</button><% } %>
+      <a href="<%= editando ? '/personas/' + persona.id : '/personas?rol=' + persona.rol %>">Cancelar</a>
+    </div>
+  </form>
+</section>
+<%- include('partials/foot') %>

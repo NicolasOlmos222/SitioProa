@@ -1,0 +1,20 @@
+<%- include('partials/head', { titulo: 'Código no encontrado' }) %>
+<section class="bloque">
+  <h1>No hay nada cargado con ese código</h1>
+  <p>Código leído: <code class="codigo-grande"><%= codigo %></code></p>
+  <% if (user.rol === 'admin') { %>
+    <p>¿Es un ítem nuevo? Cargalo ahora y queda listo para prestar.</p>
+    <p class="acciones">
+      <a class="btn" href="/items/nuevo?codigo=<%= encodeURIComponent(codigo) %>&tipo=libro">Cargar como libro</a>
+      <a class="btn btn-sec" href="/items/nuevo?codigo=<%= encodeURIComponent(codigo) %>&tipo=kit">Cargar como kit</a>
+      <a class="btn btn-sec" href="/items/nuevo?codigo=<%= encodeURIComponent(codigo) %>&tipo=herramienta">Cargar como herramienta</a>
+    </p>
+  <% } else { %>
+    <p>Revisá que se haya leído bien. Si el ítem es nuevo, avisale a administración para que lo cargue.</p>
+  <% } %>
+</section>
+<section class="bloque">
+  <h2>Probar con otro código</h2>
+  <%- include('partials/escaner', { codigo: '' }) %>
+</section>
+<%- include('partials/foot') %>

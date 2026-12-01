@@ -1,0 +1,139 @@
+<%- include('partials/head', { titulo: item.titulo }) %>
+<p class="migas"><a href="/items">Catálogo</a> / <%= tipoLabel(item.tipo) %></p>
+
+<section class="bloque ficha-item">
+  <div class="ficha-item-cab">
+    <div>
+      <span class="etiqueta-tipo tipo-<%= item.tipo %>"><%= tipoLabel(item.tipo) %></span>
+      <h1><%= item.titulo %></h1>
+      <% if (item.autor) { %><p class="autor"><%= item.autor %><%= item.editorial ? ' · ' + item.editorial : '' %></p><% } %>
+    </div>
+    <%- include('partials/estado', { it: item, prestado: !!prestamo }) %>
+  </div>
+  <dl class="datos">
+    <div><dt>Código</dt><dd><code><%= item.codigo %></code></dd></div>
+    <% if (item.ubicacion) { %><div><dt>Ubicación</dt><dd><%= item.ubicacion %></dd></div><% } %>
+    <% if (item.descripcion) { %><div class="datos-ancho"><dt>Descripción / contenido</dt><dd class="pre"><%= item.descripcion %></dd></div><% } %>
+  </dl>
+</section>
+
+<% if (prestamo) { const venc = prestamo.vence && prestamo.vence < hoy; %>
+<section class="bloque bloque-accion <%= venc ? 'bloque-alerta' : '' %>">
+  <h2><%= item.tipo === 'libro' ? 'Está prestado' : 'Está retirado' %></h2>
+  <p class="quien">
+    <a href="/personas/<%= prestamo.persona_id %>"><strong><%= nombreCompleto(prestamo) %></strong></a>
+    <span class="gris"><%= rolLabel(prestamo.rol) %><%= prestamo.curso ? ' · ' + prestamo.curso : '' %><%= prestamo.dni ? ' · DNI ' + prestamo.dni : '' %></span>
+  </p>
+  <p>Desde el <%= fmtFecha(prestamo.salida, true) %> · vence el <b><%= fmtFecha(prestamo.vence) %></b>
+    <% if (venc) { %><span class="sello sello-vencido">Vencido</span><% } %></p>
+  <% if (prestamo.notas) { %><p class="nota">Nota: <%= prestamo.notas %></p><% } %>
+  <form method="post" action="/items/<%= item.id %>/devolver" class="form">
+    <label><span>Observaciones al devolver <small>(opcional)</small></span>
+      <input name="notas_devolucion" placeholder="Ej.: falta una pieza, tapa doblada…">
+    </label>
+    <button class="btn btn-grande" type="submit">Registrar devolución</button>
+  </form>
+</section>
+
+<% } else if (!item.activo) { %>
+<section class="bloque"><p>Este ítem está dado de baja y no se puede prestar.</p></section>
+
+<% } else if (item.tipo === 'libro') { %>
+<section class="bloque bloque-accion">
+  <h2>Prestar este libro</h2>
+  <form method="post" action="/items/<%= item.id %>/prestar" class="form" id="form-prestar" autocomplete="off">
+    <input type="hidden" name="modo" id="modo" value="buscar">
+    <input type="hidden" name="persona_id" id="persona_id">
+
+    <div class="pestanas" role="tablist">
+      <button type="button" class="pestana activa" data-modo="buscar">Ya está registrado</button>
+      <button type="button" class="pestana" data-modo="nuevo">Registrar estudiante nuevo</button>
+    </div>
+
+    <div data-panel="buscar">
+      <label>Buscar por apellido, nombre o DNI
+        <div class="escaner-fila">
+          <input id="buscar-persona" type="search" placeholder="Ej.: García o 45123456">
+          <button type="button" class="btn btn-sec" data-camara-dni="1" title="Leer el código del DNI con la cámara">Leer DNI</button>
+        </div>
+      </label>
+      <div id="resultados" class="resultados" aria-live="polite"></div>
+      <div id="elegido" class="elegido" hidden></div>
+    </div>
+
+    <div data-panel="nuevo" hidden>
+      <p class="nota">Si tiene el DNI a mano, tocá <b>Leer DNI</b> y se completan los datos solos.</p>
+      <div class="grilla-2">
+        <label>Nombre <input name="nuevo_nombre" id="nuevo_nombre"></label>
+        <label>Apellido <input name="nuevo_apellido" id="nuevo_apellido"></label>
+        <label>DNI <input name="nuevo_dni" id="nuevo_dni" inputmode="numeric"></label>
+        <label>Curso / división <input name="nuevo_curso" placeholder="Ej.: 3° B"></label>
+        <label><span>Teléfono <small>(opcional)</small></span><input name="nuevo_telefono" type="tel"></label>
+        <label><span>Email <small>(opcional)</small></span><input name="nuevo_email" type="email"></label>
+      </div>
+      <button type="button" class="btn btn-sec btn-chico" data-camara-dni="1">Leer DNI</button>
+    </div>
+
+    <div class="grilla-2">
+      <label>Devolver antes del <input type="date" name="vence" value="<%= venceSugerido %>" min="<%= hoy %>" required></label>
+      <label><span>Nota <small>(opcional)</small></span><input name="notas" placeholder="Ej.: para trabajo práctico"></label>
+    </div>
+    <button class="btn btn-grande" type="submit">Prestar libro</button>
+  </form>
+</section>
+
+<% } else { %>
+<section class="bloque bloque-accion">
+  <h2>Retirar <%= item.tipo === 'kit' ? 'este kit' : 'esta herramienta' %></h2>
+  <% if (user.rol === 'docente') { %>
+    <p>Queda a tu nombre, <b><%= nombreCompleto(user) %></b>.</p>
+  <% } %>
+  <form method="post" action="/items/<%= item.id %>/retirar" class="form">
+    <% if (user.rol === 'admin') { %>
+      <label>Docente que lo retira
+        <select name="docente_id" required>
+          <option value="">Elegí un docente…</option>
+          <% for (const d of docentes) { %><option value="<%= d.id %>"><%= nombreCompleto(d) %></option><% } %>
+        </select>
+      </label>
+      <% if (!docentes.length) { %><p class="nota">Todavía no hay docentes cargados. <a href="/personas/nueva?rol=docente">Agregar uno</a>.</p><% } %>
+    <% } %>
+    <div class="grilla-2">
+      <label>Devolver antes del <input type="date" name="vence" value="<%= venceSugerido %>" min="<%= hoy %>" required></label>
+      <label><span>Para qué / dónde <small>(opcional)</small></span><input name="notas" placeholder="Ej.: taller de 4° A, aula 12"></label>
+    </div>
+    <button class="btn btn-grande" type="submit">Retirar</button>
+  </form>
+  <p class="nota">Solo los docentes pueden retirar kits y herramientas.</p>
+</section>
+<% } %>
+
+<% if (historial.length) { %>
+<section class="bloque">
+  <h2>Historial</h2>
+  <div class="tabla-scroll"><table class="tabla">
+    <thead><tr><th>Persona</th><th>Salió</th><th>Vencía</th><th>Volvió</th><th>Notas</th></tr></thead>
+    <tbody>
+    <% for (const h of historial) { %>
+      <tr>
+        <td><a href="/personas/<%= h.persona_id %>"><%= nombreCompleto(h) %></a> <small class="gris"><%= h.curso || '' %></small></td>
+        <td><%= fmtFecha(h.salida) %></td>
+        <td><%= fmtFecha(h.vence) %></td>
+        <td><%= h.devuelto_en ? fmtFecha(h.devuelto_en) : '—' %></td>
+        <td><small><%= [h.notas, h.notas_devolucion].filter(Boolean).join(' / ') %></small></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table></div>
+</section>
+<% } %>
+
+<% if (user.rol === 'admin') { %>
+<p class="acciones">
+  <a class="btn btn-sec" href="/items/<%= item.id %>/editar">Editar datos</a>
+  <form method="post" action="/items/<%= item.id %>/baja" class="en-linea" data-confirmar="<%= item.activo ? '¿Dar de baja este ítem? No se va a poder prestar.' : '¿Volver a activar este ítem?' %>">
+    <button class="btn btn-sec <%= item.activo ? 'btn-peligro' : '' %>"><%= item.activo ? 'Dar de baja' : 'Reactivar' %></button>
+  </form>
+</p>
+<% } %>
+<%- include('partials/foot') %>

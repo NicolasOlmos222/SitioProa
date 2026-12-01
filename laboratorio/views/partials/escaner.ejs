@@ -1,0 +1,10 @@
+<form class="escaner" method="get" action="/escanear" autocomplete="off">
+  <label for="codigo" class="escaner-label">Código de barras</label>
+  <div class="escaner-fila">
+    <input id="codigo" name="codigo" type="text" inputmode="text" value="<%= typeof codigo !== 'undefined' ? codigo : '' %>"
+      placeholder="Pasá el lector o escribí el código" autofocus required>
+    <button type="button" class="btn btn-sec" data-camara="codigo" data-enviar="1" title="Usar la cámara del celular">Cámara</button>
+    <button type="submit" class="btn">Buscar</button>
+  </div>
+  <p class="nota">Con lector USB: hacé clic en el campo y pasá el código. Desde el celular: tocá <b>Cámara</b>.</p>
+</form>

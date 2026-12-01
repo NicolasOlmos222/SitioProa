@@ -1,0 +1,35 @@
+<%- include('partials/head', { titulo: 'Personas' }) %>
+<div class="titulo-con-accion">
+  <h1><%= rol === 'docente' ? 'Docentes' : rol === 'admin' ? 'Administración' : 'Estudiantes' %></h1>
+  <a class="btn" href="/personas/nueva?rol=<%= rol %>">Agregar <%= rol === 'docente' ? 'docente' : rol === 'admin' ? 'administrador' : 'estudiante' %></a>
+</div>
+<% if (user.rol === 'admin') { %>
+<nav class="pestanas pestanas-link">
+  <a class="pestana <%= rol === 'estudiante' ? 'activa' : '' %>" href="?rol=estudiante">Estudiantes</a>
+  <a class="pestana <%= rol === 'docente' ? 'activa' : '' %>" href="?rol=docente">Docentes</a>
+  <a class="pestana <%= rol === 'admin' ? 'activa' : '' %>" href="?rol=admin">Administración</a>
+</nav>
+<% } %>
+<form class="filtros" method="get">
+  <input type="hidden" name="rol" value="<%= rol %>">
+  <input type="search" name="q" value="<%= q %>" placeholder="Buscar por nombre, DNI o curso">
+  <button class="btn btn-sec">Buscar</button>
+</form>
+<% if (!personas.length) { %>
+  <p class="vacio">No hay nadie cargado<%= q ? ' con esa búsqueda' : '' %>.</p>
+<% } else { %>
+<div class="tabla-scroll"><table class="tabla">
+  <thead><tr><th>Apellido y nombre</th><th>DNI</th><th><%= rol === 'estudiante' ? 'Curso' : 'Usuario' %></th><th>Tiene ahora</th></tr></thead>
+  <tbody>
+  <% for (const p of personas) { %>
+    <tr class="<%= p.activo ? '' : 'fila-inactiva' %>">
+      <td><a href="/personas/<%= p.id %>"><%= nombreCompleto(p) %></a><% if (!p.activo) { %> <small>(desactivado)</small><% } %></td>
+      <td><%= p.dni || '—' %></td>
+      <td><%= rol === 'estudiante' ? (p.curso || '—') : (p.usuario || '—') %></td>
+      <td><%= p.activos || '—' %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<% } %>
+<%- include('partials/foot') %>

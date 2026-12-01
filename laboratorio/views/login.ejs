@@ -1,0 +1,22 @@
+<%- include('partials/head', { titulo: 'Entrar' }) %>
+<div class="login">
+  <div class="login-ficha">
+    <div class="login-cab">
+      <span class="marca-logo grande" aria-hidden="true"></span>
+      <h1><%= institucion %></h1>
+      <p>Préstamos de libros, kits y herramientas</p>
+    </div>
+    <% if (error) { %><div class="aviso aviso-error"><%= error %></div><% } %>
+    <form method="post" action="/login" class="form">
+      <label>Usuario o DNI
+        <input name="usuario" value="<%= usuario %>" autocomplete="username" autocapitalize="none" required autofocus>
+      </label>
+      <label>Contraseña
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn btn-ancho" type="submit">Entrar</button>
+    </form>
+    <p class="nota centro">¿No tenés usuario? Pedíselo a la biblioteca.</p>
+  </div>
+</div>
+<%- include('partials/foot') %>

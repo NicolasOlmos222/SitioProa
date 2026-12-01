@@ -1,0 +1,36 @@
+<%- include('partials/head', { titulo: 'Importar' }) %>
+<section class="bloque">
+  <h1>Importar desde una planilla</h1>
+  <p>Sirve para cargar de una vez el inventario o la lista de estudiantes. Guardá la planilla de Excel o Google Sheets como <b>CSV</b>, y elegila acá (o pegá el contenido).</p>
+  <% if (resultado) { %>
+    <% if (resultado.error) { %><div class="aviso aviso-error"><%= resultado.error %></div>
+    <% } else { %>
+      <div class="aviso aviso-ok">Se cargaron <%= resultado.ok %> filas.</div>
+      <% if (resultado.errores.length) { %>
+        <div class="aviso aviso-error"><b><%= resultado.errores.length %> filas no se cargaron:</b>
+          <ul><% for (const e of resultado.errores.slice(0, 50)) { %><li><%= e %></li><% } %></ul></div>
+      <% } %>
+    <% } %>
+  <% } %>
+  <form method="post" action="/importar" class="form" id="form-importar">
+    <fieldset class="tipos">
+      <legend>¿Qué vas a importar?</legend>
+      <label class="opcion"><input type="radio" name="tipo" value="items" checked> Libros, kits y herramientas</label>
+      <label class="opcion"><input type="radio" name="tipo" value="estudiantes"> Estudiantes</label>
+      <label class="opcion"><input type="radio" name="tipo" value="docentes"> Docentes</label>
+    </fieldset>
+    <label>Archivo CSV <input type="file" accept=".csv,text/csv,text/plain" id="archivo-csv"></label>
+    <label>Contenido <textarea name="contenido" id="contenido-csv" rows="8" required placeholder="codigo;tipo;titulo;autor;ubicacion"></textarea></label>
+    <button class="btn" type="submit">Importar</button>
+  </form>
+</section>
+<section class="bloque">
+  <h2>Columnas que reconoce</h2>
+  <p class="nota">La primera fila tiene que tener los nombres de las columnas. El orden no importa y puede separar con coma o punto y coma.</p>
+  <dl class="datos">
+    <div class="datos-ancho"><dt>Inventario</dt><dd><code>codigo</code>, <code>titulo</code> (obligatorias), <code>tipo</code> (libro, kit o herramienta), <code>autor</code>, <code>editorial</code>, <code>ubicacion</code>, <code>descripcion</code></dd></div>
+    <div class="datos-ancho"><dt>Estudiantes</dt><dd><code>apellido</code>, <code>nombre</code>, <code>dni</code> (obligatorias), <code>curso</code>, <code>telefono</code>, <code>email</code>, <code>contraseña</code></dd></div>
+    <div class="datos-ancho"><dt>Docentes</dt><dd><code>apellido</code>, <code>nombre</code>, <code>contraseña</code> (obligatorias), <code>usuario</code> o <code>dni</code> para entrar, <code>telefono</code>, <code>email</code></dd></div>
+  </dl>
+</section>
+<%- include('partials/foot') %>
