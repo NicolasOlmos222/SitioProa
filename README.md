@@ -7,7 +7,7 @@ Un solo repositorio con las dos aplicaciones de la escuela:
 | `pagina/` | Página de la escuela (React en `principal/`, API Node en `back/`, MySQL) | proatecnicasf.com.ar y api.proatecnicasf.com.ar |
 | `laboratorio/` | Préstamos de libros y kits de robótica (Node + SQLite). Ver `laboratorio/README.md` | laboratorio.proatecnicasf.com.ar |
 
-Todo se levanta con `docker-compose.yml` (5 servicios: `db`, `backend`, `frontend`, `laboratorio`).
+Todo se levanta con `docker-compose.yml` (4 servicios: `db`, `backend`, `frontend`, `laboratorio`).
 
 ## Correr en la PC
 
