@@ -92,7 +92,7 @@ services:
     environment:
       NOMBRE_INSTITUCION: ${NOMBRE_INSTITUCION:-Biblioteca Proa}
       ADMIN_USUARIO: ${ADMIN_USUARIO:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Definí ADMIN_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}  # si falta, se genera una y se muestra en los logs
       SESSION_SECRET: ${SESSION_SECRET:-}
       PRESTAMO_DIAS_LIBRO: ${PRESTAMO_DIAS_LIBRO:-14}
       PRESTAMO_DIAS_KIT: ${PRESTAMO_DIAS_KIT:-7}
