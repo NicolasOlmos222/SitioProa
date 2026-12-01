@@ -54,10 +54,15 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
       - "traefik.http.routers.proa-backend.rule=Host(`${DOMINIO_API:-api.proatecnicasf.com.ar}`)"
-      - "traefik.http.routers.proa-backend.entrypoints=http,https"
+      - "traefik.http.routers.proa-backend.entrypoints=https"
       - "traefik.http.routers.proa-backend.tls=true"
       - "traefik.http.routers.proa-backend.tls.certresolver=letsencrypt"
       - "traefik.http.services.proa-backend.loadbalancer.server.port=3000"
+      - "traefik.http.routers.proa-backend-http.rule=Host(`${DOMINIO_API:-api.proatecnicasf.com.ar}`)"
+      - "traefik.http.routers.proa-backend-http.entrypoints=http"
+      - "traefik.http.routers.proa-backend-http.middlewares=proa-backend-https"
+      - "traefik.http.middlewares.proa-backend-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.proa-backend-https.redirectscheme.permanent=true"
 
   frontend:
     build:
@@ -77,10 +82,15 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
       - "traefik.http.routers.proa-frontend.rule=Host(`${DOMINIO_PAGINA:-proatecnicasf.com.ar}`) || Host(`www.${DOMINIO_PAGINA:-proatecnicasf.com.ar}`)"
-      - "traefik.http.routers.proa-frontend.entrypoints=http,https"
+      - "traefik.http.routers.proa-frontend.entrypoints=https"
       - "traefik.http.routers.proa-frontend.tls=true"
       - "traefik.http.routers.proa-frontend.tls.certresolver=letsencrypt"
       - "traefik.http.services.proa-frontend.loadbalancer.server.port=80"
+      - "traefik.http.routers.proa-frontend-http.rule=Host(`${DOMINIO_PAGINA:-proatecnicasf.com.ar}`) || Host(`www.${DOMINIO_PAGINA:-proatecnicasf.com.ar}`)"
+      - "traefik.http.routers.proa-frontend-http.entrypoints=http"
+      - "traefik.http.routers.proa-frontend-http.middlewares=proa-frontend-https"
+      - "traefik.http.middlewares.proa-frontend-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.proa-frontend-https.redirectscheme.permanent=true"
 
   # ---------- Laboratorio: préstamos de libros y kits ----------
   laboratorio:
@@ -106,10 +116,15 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
       - "traefik.http.routers.proa-laboratorio.rule=Host(`${DOMINIO_LABORATORIO:-laboratorio.proatecnicasf.com.ar}`)"
-      - "traefik.http.routers.proa-laboratorio.entrypoints=http,https"
+      - "traefik.http.routers.proa-laboratorio.entrypoints=https"
       - "traefik.http.routers.proa-laboratorio.tls=true"
       - "traefik.http.routers.proa-laboratorio.tls.certresolver=letsencrypt"
       - "traefik.http.services.proa-laboratorio.loadbalancer.server.port=3000"
+      - "traefik.http.routers.proa-laboratorio-http.rule=Host(`${DOMINIO_LABORATORIO:-laboratorio.proatecnicasf.com.ar}`)"
+      - "traefik.http.routers.proa-laboratorio-http.entrypoints=http"
+      - "traefik.http.routers.proa-laboratorio-http.middlewares=proa-laboratorio-https"
+      - "traefik.http.middlewares.proa-laboratorio-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.proa-laboratorio-https.redirectscheme.permanent=true"
 
 volumes:
   mysql_data:
