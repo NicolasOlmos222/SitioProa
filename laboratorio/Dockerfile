@@ -11,9 +11,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY src ./src
-COPY views ./views
-COPY public ./public
+COPY --chown=node:node src ./src
+COPY --chown=node:node views ./views
+COPY --chown=node:node public ./public
 
 RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node

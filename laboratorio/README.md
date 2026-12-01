@@ -16,6 +16,8 @@ Sistema web para prestar libros de la biblioteca a estudiantes y registrar el re
 
 ## Instalar en Coolify
 
+> Ahora esta app vive en `laboratorio/` dentro del repositorio de la escuela y se publica junto con la página usando el `docker-compose.yml` de la raíz (ver el `README.md` de la raíz). Lo que sigue sirve si se la quiere publicar sola, con el *Build Pack* **Dockerfile** y *Base Directory* `/laboratorio`.
+
 1. Subí este código a un repositorio de GitHub (puede ser privado).
 2. En Coolify: **New Resource → Public/Private Repository**, elegí el repo y como *Build Pack* elegí **Docker Compose** (usa `docker-compose.yml`).
 3. En **Environment Variables** definí al menos:

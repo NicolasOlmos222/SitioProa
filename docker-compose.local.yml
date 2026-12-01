@@ -1,0 +1,33 @@
+# Para correr todo en la PC (no se usa en Coolify).
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+# o poné COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml en .env
+# y alcanza con: docker compose up --build
+#
+#   Página de la escuela   http://localhost:8080
+#   API de la página       http://localhost:3001
+#   Laboratorio            http://localhost:3000
+
+services:
+  backend:
+    ports:
+      - "3001:3000"
+    environment:
+      FRONTEND_URL: http://localhost:8080
+      JWT_SECRET: ${JWT_SECRET:-solo-para-probar-en-la-pc}
+
+  frontend:
+    build:
+      args:
+        VITE_API_BASE_URL: http://localhost:3001
+    ports:
+      - "8080:80"
+
+  laboratorio:
+    ports:
+      - "3000:3000"
+
+# En la PC no existe la red "coolify" de Traefik: se crea una local.
+networks:
+  coolify:
+    name: proa-local
+    external: false

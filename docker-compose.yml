@@ -1,0 +1,122 @@
+# Escuela PRoA: página de la escuela + sistema de préstamos del laboratorio.
+#
+#   pagina/        página de la escuela (frontend React + backend Node + MySQL)
+#   laboratorio/   préstamos de libros y kits de robótica (Node + SQLite)
+#
+# En Coolify: Build Pack "Docker Compose", archivo docker-compose.yml.
+# Los dominios salen de DOMINIO_PAGINA, DOMINIO_API y DOMINIO_LABORATORIO
+# (las etiquetas de Traefik de abajo los usan). En la PC se usa además
+# docker-compose.local.yml (ver README.md).
+
+services:
+  # ---------- Página de la escuela ----------
+  db:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_NAME:-proa}
+      MYSQL_USER: ${DB_USER:-proa_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-proa_pass}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./pagina/back/bdd.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./pagina/back
+    restart: always
+    expose:
+      - 3000
+    environment:
+      PORT: 3000
+      FRONTEND_URL: ${FRONTEND_URL:-https://proatecnicasf.com.ar}
+      DB_HOST: db
+      DB_USER: ${DB_USER:-proa_user}
+      DB_PASSWORD: ${DB_PASSWORD:-proa_pass}
+      DB_NAME: ${DB_NAME:-proa}
+      JWT_SECRET: ${JWT_SECRET}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - default
+      - coolify
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=coolify"
+      - "traefik.http.routers.proa-backend.rule=Host(`${DOMINIO_API:-api.proatecnicasf.com.ar}`)"
+      - "traefik.http.routers.proa-backend.entrypoints=http,https"
+      - "traefik.http.routers.proa-backend.tls=true"
+      - "traefik.http.routers.proa-backend.tls.certresolver=letsencrypt"
+      - "traefik.http.services.proa-backend.loadbalancer.server.port=3000"
+
+  frontend:
+    build:
+      context: ./pagina/principal
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://api.proatecnicasf.com.ar}
+        VITE_MOCK_AUTH: ${VITE_MOCK_AUTH:-false}
+    restart: always
+    expose:
+      - 80
+    depends_on:
+      - backend
+    networks:
+      - default
+      - coolify
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=coolify"
+      - "traefik.http.routers.proa-frontend.rule=Host(`${DOMINIO_PAGINA:-proatecnicasf.com.ar}`) || Host(`www.${DOMINIO_PAGINA:-proatecnicasf.com.ar}`)"
+      - "traefik.http.routers.proa-frontend.entrypoints=http,https"
+      - "traefik.http.routers.proa-frontend.tls=true"
+      - "traefik.http.routers.proa-frontend.tls.certresolver=letsencrypt"
+      - "traefik.http.services.proa-frontend.loadbalancer.server.port=80"
+
+  # ---------- Laboratorio: préstamos de libros y kits ----------
+  laboratorio:
+    build:
+      context: ./laboratorio
+    restart: unless-stopped
+    expose:
+      - 3000
+    environment:
+      NOMBRE_INSTITUCION: ${NOMBRE_INSTITUCION:-Biblioteca Proa}
+      ADMIN_USUARIO: ${ADMIN_USUARIO:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Definí ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      PRESTAMO_DIAS_LIBRO: ${PRESTAMO_DIAS_LIBRO:-14}
+      PRESTAMO_DIAS_KIT: ${PRESTAMO_DIAS_KIT:-7}
+      TZ: ${TZ:-America/Argentina/Buenos_Aires}
+    volumes:
+      - biblioteca-datos:/app/data
+    networks:
+      - default
+      - coolify
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=coolify"
+      - "traefik.http.routers.proa-laboratorio.rule=Host(`${DOMINIO_LABORATORIO:-laboratorio.proatecnicasf.com.ar}`)"
+      - "traefik.http.routers.proa-laboratorio.entrypoints=http,https"
+      - "traefik.http.routers.proa-laboratorio.tls=true"
+      - "traefik.http.routers.proa-laboratorio.tls.certresolver=letsencrypt"
+      - "traefik.http.services.proa-laboratorio.loadbalancer.server.port=3000"
+
+volumes:
+  mysql_data:
+  biblioteca-datos:
+
+networks:
+  default:
+  coolify:
+    name: coolify
+    external: true
