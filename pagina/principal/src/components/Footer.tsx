@@ -68,8 +68,9 @@ export default function Footer() {
 
       {/* Copyright */}
       <div className="border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between text-xs">
+        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <p className="font-mono-code">Ministerio de Educación · Córdoba</p>
+          <p className="font-mono-code">Desarrollado por Ana Paula Duarte · 2026</p>
         </div>
       </div>
     </footer>
