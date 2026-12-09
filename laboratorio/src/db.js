@@ -66,4 +66,10 @@ CREATE TABLE IF NOT EXISTS sesiones (
 );
 `);
 
+// Columnas agregadas después de la primera versión (bases ya creadas)
+const columnasItems = db.prepare('PRAGMA table_info(items)').all().map((c) => c.name);
+for (const [col, def] of [['isbn', 'TEXT'], ['anio', 'TEXT'], ['portada', 'TEXT']]) {
+  if (!columnasItems.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${def}`);
+}
+
 module.exports = { db, DB_PATH };

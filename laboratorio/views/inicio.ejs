@@ -12,6 +12,11 @@
   <div><b><%= stats.estudiantes %></b><span>estudiantes</span></div>
 </div>
 
+<% if (user.rol === 'admin' && stats.incompletos) { %>
+<p class="aviso aviso-pendiente"><%= stats.incompletos === 1 ? 'Hay 1 libro' : 'Hay ' + stats.incompletos + ' libros' %> con datos sin completar.
+  <a href="/items?estado=incompleto">Ver y completar</a></p>
+<% } %>
+
 <% if (user.rol === 'docente' && misKits.length) { %>
 <section class="bloque">
   <h2>Lo que tenés retirado</h2>
@@ -50,7 +55,7 @@
       <% } else { %>
         <span class="mov-tipo mov-sale"><%= m.tipo === 'libro' ? 'Préstamo' : 'Retiro' %></span>
       <% } %>
-      <a href="/items/<%= m.item_id %>"><%= m.titulo %></a> — <%= nombreCompleto(m) %>
+      <a href="/items/<%= m.item_id %>"><%= tituloItem(m) %></a> — <%= nombreCompleto(m) %>
     </li>
   <% } %>
   </ul>

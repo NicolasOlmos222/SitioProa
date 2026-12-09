@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const { db } = require('./db');
 const SQLiteStore = require('./session-store');
 const { parseCSV } = require('./csv');
+const { normalizarIsbn, buscarLibro } = require('./isbn');
 
 const PORT = Number(process.env.PORT || 3000);
 const DIAS_LIBRO = Number(process.env.PRESTAMO_DIAS_LIBRO || 14);
@@ -54,6 +55,10 @@ app.set('trust proxy', 1); // Coolify / Traefik delante
 app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '7d' }));
 app.use('/static/vendor/html5-qrcode.min.js', (req, res) =>
   res.sendFile(require.resolve('html5-qrcode/html5-qrcode.min.js'), { maxAge: '30d' }));
+// Lectura de texto en fotos (OCR) dentro del navegador: tesseract.js, su motor y el idioma español
+app.use('/static/vendor/tesseract', express.static(path.dirname(require.resolve('tesseract.js/dist/tesseract.min.js')), { maxAge: '30d' }));
+app.use('/static/vendor/tesseract-core', express.static(path.dirname(require.resolve('tesseract.js-core/package.json')), { maxAge: '30d' }));
+app.use('/static/vendor/tesseract-idioma', express.static(path.join(path.dirname(require.resolve('@tesseract.js-data/spa/package.json')), '4.0.0_best_int'), { maxAge: '30d' }));
 app.use(express.urlencoded({ extended: false, limit: '5mb' }));
 app.use(express.json());
 app.use((req, res, next) => { req.body ||= {}; next(); });
@@ -86,6 +91,8 @@ app.use((req, res, next) => {
   res.locals.fmtFecha = fmtFecha;
   res.locals.nombreCompleto = nombreCompleto;
   res.locals.tipoLabel = tipoLabel;
+  res.locals.tituloItem = tituloItem;
+  res.locals.faltantes = faltantes;
   res.locals.rolLabel = rolLabel;
   res.locals.hoy = hoyISO();
   next();
@@ -101,6 +108,17 @@ function nombreCompleto(u) {
 function tipoLabel(t) {
   return { libro: 'Libro', kit: 'Kit de robótica', herramienta: 'Herramienta' }[t] || t;
 }
+// Un ítem se puede guardar sin título (para completarlo después): se muestra con su código
+function tituloItem(it) {
+  return (it && it.titulo) || `Sin título (${it && it.codigo})`;
+}
+// Datos importantes que todavía no se cargaron (solo para libros)
+function faltantes(it) {
+  if (!it || it.tipo !== 'libro') return [];
+  return [['titulo', 'título'], ['autor', 'autor'], ['editorial', 'editorial']]
+    .filter(([k]) => !it[k]).map(([, nombre]) => nombre);
+}
+const SQL_INCOMPLETO = "(i.tipo = 'libro' AND (COALESCE(i.titulo,'') = '' OR COALESCE(i.autor,'') = '' OR COALESCE(i.editorial,'') = ''))";
 function rolLabel(r) {
   return { admin: 'Administración', docente: 'Docente', estudiante: 'Estudiante' }[r] || r;
 }
@@ -213,7 +231,8 @@ app.get('/', auth(), (req, res) => {
       (SELECT COUNT(*) FROM items WHERE activo = 1 AND tipo = 'libro') AS libros,
       (SELECT COUNT(*) FROM items WHERE activo = 1 AND tipo <> 'libro') AS kits,
       (SELECT COUNT(*) FROM prestamos WHERE devuelto_en IS NULL) AS afuera,
-      (SELECT COUNT(*) FROM usuarios WHERE rol = 'estudiante' AND activo = 1) AS estudiantes`).get();
+      (SELECT COUNT(*) FROM usuarios WHERE rol = 'estudiante' AND activo = 1) AS estudiantes,
+      (SELECT COUNT(*) FROM items i WHERE i.activo = 1 AND ${SQL_INCOMPLETO}) AS incompletos`).get();
   const ultimos = db.prepare(`${SQL_PRESTAMOS} ORDER BY COALESCE(p.devuelto_en, p.salida) DESC LIMIT 8`).all();
   res.render('inicio', { activos, misKits, vencidos, stats, ultimos });
 });
@@ -231,13 +250,13 @@ app.get('/escanear', staff, (req, res) => {
 app.get('/items', staff, (req, res) => {
   const q = limpiar(req.query.q);
   const tipo = ['libro', 'kit', 'herramienta'].includes(req.query.tipo) ? req.query.tipo : '';
-  const estado = ['disponible', 'prestado', 'baja'].includes(req.query.estado) ? req.query.estado : '';
+  const estado = ['disponible', 'prestado', 'baja', 'incompleto'].includes(req.query.estado) ? req.query.estado : '';
   const where = [];
   const params = [];
   if (q) {
-    where.push('(i.titulo LIKE ? OR i.autor LIKE ? OR i.codigo LIKE ? OR i.descripcion LIKE ?)');
+    where.push('(i.titulo LIKE ? OR i.autor LIKE ? OR i.codigo LIKE ? OR i.descripcion LIKE ? OR i.isbn LIKE ? OR i.editorial LIKE ?)');
     const like = `%${q}%`;
-    params.push(like, like, like, like);
+    params.push(like, like, like, like, like, like);
   }
   if (tipo) { where.push('i.tipo = ?'); params.push(tipo); }
   if (estado === 'baja') where.push('i.activo = 0');
@@ -245,6 +264,7 @@ app.get('/items', staff, (req, res) => {
     where.push('i.activo = 1');
     if (estado === 'prestado') where.push('p.id IS NOT NULL');
     if (estado === 'disponible') where.push('p.id IS NULL');
+    if (estado === 'incompleto') where.push(SQL_INCOMPLETO);
   }
   const items = db.prepare(`
     SELECT i.*, p.id AS prestamo_id, p.vence, u.nombre, u.apellido
@@ -264,6 +284,7 @@ app.get('/items/nuevo', soloAdmin, (req, res) => {
 });
 
 function leerItem(body) {
+  const portada = limpiar(body.portada);
   return {
     codigo: limpiar(body.codigo),
     tipo: ['libro', 'kit', 'herramienta'].includes(body.tipo) ? body.tipo : 'libro',
@@ -272,16 +293,36 @@ function leerItem(body) {
     editorial: limpiar(body.editorial),
     descripcion: limpiar(body.descripcion),
     ubicacion: limpiar(body.ubicacion),
+    isbn: limpiar(body.isbn).replace(/[^0-9Xx-]/g, '').toUpperCase(),
+    anio: limpiar(body.anio).replace(/\D/g, '').slice(0, 4),
+    portada: /^https:\/\/[^\s"'<>]+$/.test(portada) ? portada : '',
   };
 }
 
+function avisoGuardado(req, it, texto) {
+  const f = faltantes(it);
+  if (f.length) texto += ` Faltan: ${f.join(', ')}. Lo podés completar ahora o más adelante desde Catálogo › Datos incompletos.`;
+  flash(req, 'ok', texto);
+}
+
+// Datos de un libro por ISBN (lo usa el formulario de carga)
+app.get('/api/isbn/:isbn', soloAdmin, async (req, res) => {
+  const isbn = normalizarIsbn(req.params.isbn);
+  if (!isbn) return res.status(400).json({ error: 'Ese número no es un ISBN válido.' });
+  try {
+    res.json(await buscarLibro(isbn));
+  } catch (e) {
+    res.status(502).json({ error: 'No se pudo consultar el catálogo: ' + e.message });
+  }
+});
+
 app.post('/items', soloAdmin, (req, res) => {
   const it = leerItem(req.body);
-  if (!it.codigo || !it.titulo) return res.status(400).render('item-form', { item: it, error: 'El código y el título/nombre son obligatorios.' });
+  if (!it.codigo) return res.status(400).render('item-form', { item: it, error: 'Falta el código de barras.' });
   if (qItemPorCodigo.get(it.codigo)) return res.status(400).render('item-form', { item: it, error: 'Ya existe un ítem con ese código.' });
-  const r = db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion) VALUES (?,?,?,?,?,?,?)')
-    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion);
-  flash(req, 'ok', `"${it.titulo}" quedó cargado.`);
+  const r = db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion, isbn, anio, portada) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.isbn, it.anio, it.portada);
+  avisoGuardado(req, it, `"${tituloItem(it)}" quedó cargado.`);
   if (req.body.otro) return res.redirect(`/items/nuevo?tipo=${it.tipo}`);
   res.redirect(`/items/${r.lastInsertRowid}`);
 });
@@ -313,12 +354,12 @@ app.get('/items/:id/editar', soloAdmin, cargarItem, (req, res) => {
 app.post('/items/:id', soloAdmin, cargarItem, (req, res) => {
   const it = leerItem(req.body);
   it.id = req.item.id;
-  if (!it.codigo || !it.titulo) return res.status(400).render('item-form', { item: it, error: 'El código y el título/nombre son obligatorios.' });
+  if (!it.codigo) return res.status(400).render('item-form', { item: it, error: 'Falta el código de barras.' });
   const otro = qItemPorCodigo.get(it.codigo);
   if (otro && otro.id !== it.id) return res.status(400).render('item-form', { item: it, error: 'Ese código ya lo usa otro ítem.' });
-  db.prepare('UPDATE items SET codigo=?, tipo=?, titulo=?, autor=?, editorial=?, descripcion=?, ubicacion=? WHERE id=?')
-    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.id);
-  flash(req, 'ok', 'Cambios guardados.');
+  db.prepare('UPDATE items SET codigo=?, tipo=?, titulo=?, autor=?, editorial=?, descripcion=?, ubicacion=?, isbn=?, anio=?, portada=? WHERE id=?')
+    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.isbn, it.anio, it.portada, it.id);
+  avisoGuardado(req, it, 'Cambios guardados.');
   res.redirect(`/items/${it.id}`);
 });
 
@@ -374,7 +415,7 @@ app.post('/items/:id/prestar', staff, cargarItem, (req, res) => {
     db.prepare('INSERT INTO prestamos (item_id, persona_id, registrado_por, vence, notas) VALUES (?,?,?,?,?)')
       .run(item.id, persona.id, req.user.id, vence, limpiar(req.body.notas));
     db.exec('COMMIT');
-    flash(req, 'ok', `Préstamo registrado: "${item.titulo}" a ${nombreCompleto(persona)}. Vence el ${fmtFecha(vence)}.`);
+    flash(req, 'ok', `Préstamo registrado: "${tituloItem(item)}" a ${nombreCompleto(persona)}. Vence el ${fmtFecha(vence)}.`);
     res.redirect('/escanear');
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch {}
@@ -404,7 +445,7 @@ app.post('/items/:id/retirar', staff, cargarItem, (req, res) => {
     flash(req, 'error', 'Este ítem ya está retirado.');
     return res.redirect(volver);
   }
-  flash(req, 'ok', `Retiro registrado: "${item.titulo}" a ${nombreCompleto(docente)}. Devolver antes del ${fmtFecha(vence)}.`);
+  flash(req, 'ok', `Retiro registrado: "${tituloItem(item)}" a ${nombreCompleto(docente)}. Devolver antes del ${fmtFecha(vence)}.`);
   res.redirect('/escanear');
 });
 
@@ -414,7 +455,7 @@ app.post('/items/:id/devolver', staff, cargarItem, (req, res) => {
   if (!p) { flash(req, 'error', 'Este ítem no figura como prestado.'); return res.redirect(`/items/${req.item.id}`); }
   db.prepare("UPDATE prestamos SET devuelto_en = datetime('now','localtime'), recibido_por = ?, notas_devolucion = ? WHERE id = ?")
     .run(req.user.id, limpiar(req.body.notas_devolucion), p.id);
-  flash(req, 'ok', `Devuelto: "${req.item.titulo}" (lo tenía ${nombreCompleto(p)}).`);
+  flash(req, 'ok', `Devuelto: "${tituloItem(req.item)}" (lo tenía ${nombreCompleto(p)}).`);
   let destino = '/escanear';
   if (req.body.volver === 'inicio') {
     try { destino = new URL(req.get('referer') || '/', 'http://x').pathname + (new URL(req.get('referer') || '/', 'http://x').search); } catch { destino = '/'; }
@@ -444,7 +485,7 @@ app.get('/prestamos', staff, (req, res) => {
   if (req.query.formato === 'csv') {
     const filas = [['Código', 'Tipo', 'Título', 'Persona', 'Rol', 'Curso', 'DNI', 'Salida', 'Vence', 'Devuelto', 'Registró']];
     for (const p of prestamos) {
-      filas.push([p.codigo, tipoLabel(p.tipo), p.titulo, nombreCompleto(p), rolLabel(p.rol), p.curso || '', p.dni || '',
+      filas.push([p.codigo, tipoLabel(p.tipo), tituloItem(p), nombreCompleto(p), rolLabel(p.rol), p.curso || '', p.dni || '',
         fmtFecha(p.salida, true), fmtFecha(p.vence), fmtFecha(p.devuelto_en, true), [p.reg_apellido, p.reg_nombre].filter(Boolean).join(', ')]);
     }
     const csv = '﻿' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -604,10 +645,11 @@ app.post('/importar', soloAdmin, (req, res) => {
         const titulo = col(f, 'titulo', 'nombre');
         let t = norm(col(f, 'tipo'));
         t = t.startsWith('kit') ? 'kit' : t.startsWith('herr') ? 'herramienta' : 'libro';
-        if (!codigo || !titulo) return errores.push(`Línea ${linea}: falta código o título.`);
+        if (!codigo) return errores.push(`Línea ${linea}: falta el código.`);
         if (qItemPorCodigo.get(codigo)) return errores.push(`Línea ${linea}: el código ${codigo} ya existe.`);
-        db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion) VALUES (?,?,?,?,?,?,?)')
-          .run(codigo, t, titulo, col(f, 'autor'), col(f, 'editorial'), col(f, 'descripcion'), col(f, 'ubicacion', 'estante'));
+        db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion, isbn, anio) VALUES (?,?,?,?,?,?,?,?,?)')
+          .run(codigo, t, titulo, col(f, 'autor'), col(f, 'editorial'), col(f, 'descripcion'), col(f, 'ubicacion', 'estante'),
+            col(f, 'isbn'), col(f, 'ano', 'anio', 'ano de edicion').replace(/\D/g, '').slice(0, 4));
         ok++;
       } else {
         const rol = tipo === 'docentes' ? 'docente' : 'estudiante';

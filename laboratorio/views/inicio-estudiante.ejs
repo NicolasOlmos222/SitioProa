@@ -9,7 +9,7 @@
     <ul class="fichas">
     <% for (const p of act) { const venc = p.vence && p.vence < hoy; %>
       <li class="ficha <%= venc ? 'ficha-vencida' : '' %>">
-        <strong><%= p.titulo %></strong>
+        <strong><%= tituloItem(p) %></strong>
         <% if (p.autor) { %><span class="gris"><%= p.autor %></span><% } %>
         <span>Devolver antes del <b><%= fmtFecha(p.vence) %></b><% if (venc) { %> · <span class="sello sello-vencido">Vencido</span><% } %></span>
       </li>
@@ -22,7 +22,7 @@
   <h2>Ya devueltos</h2>
   <div class="tabla-scroll"><table class="tabla">
     <thead><tr><th>Libro</th><th>Lo pediste</th><th>Lo devolviste</th></tr></thead>
-    <tbody><% for (const p of hist) { %><tr><td><%= p.titulo %></td><td><%= fmtFecha(p.salida) %></td><td><%= fmtFecha(p.devuelto_en) %></td></tr><% } %></tbody>
+    <tbody><% for (const p of hist) { %><tr><td><%= tituloItem(p) %></td><td><%= fmtFecha(p.salida) %></td><td><%= fmtFecha(p.devuelto_en) %></td></tr><% } %></tbody>
   </table></div>
 </section>
 <% } %>

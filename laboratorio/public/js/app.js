@@ -276,6 +276,420 @@
     });
   }
 
+  // ---------- Datos del libro: ISBN, foto y lectura de texto (OCR) ----------
+  var formItem = document.getElementById('form-item');
+  if (formItem) iniciarDatosLibro(formItem);
+
+  function iniciarDatosLibro(form) {
+    var $ = function (id) { return document.getElementById(id); };
+    var codigo = $('codigo-item');
+    var campos = {
+      titulo: $('f-titulo'), autor: $('f-autor'), editorial: $('f-editorial'), isbn: $('f-isbn'),
+      anio: $('f-anio'), descripcion: $('f-descripcion'), portada: $('f-portada'),
+    };
+    var NOMBRES = { titulo: 'título', autor: 'autor', editorial: 'editorial', anio: 'año' };
+    var estado = $('datos-libro-estado');
+    var lineasBox = $('lineas-ocr');
+    var fotoInput = $('foto-libro');
+    var ultimoBuscado = '';
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    }
+    function esLibro() {
+      var r = form.querySelector('input[name=tipo]:checked');
+      return !r || r.value === 'libro';
+    }
+    function actualizarTipo() {
+      var libro = esLibro();
+      form.querySelectorAll('[data-solo-libro]').forEach(function (el) { el.hidden = !libro; });
+    }
+    form.addEventListener('change', function (e) { if (e.target.name === 'tipo') actualizarTipo(); });
+    actualizarTipo();
+
+    function mostrarEstado(html, clase) {
+      estado.hidden = false;
+      estado.className = 'datos-libro-estado' + (clase ? ' estado-' + clase : '');
+      estado.innerHTML = html;
+    }
+
+    // ISBN: acepta ISBN-13 (978/979) o ISBN-10 y devuelve el ISBN-13, o null
+    function normalizarIsbn(texto) {
+      var s = String(texto || '').toUpperCase().replace(/[^0-9X]/g, '');
+      var i, suma;
+      if (/^97[89]\d{10}$/.test(s)) {
+        for (suma = 0, i = 0; i < 13; i++) suma += Number(s[i]) * (i % 2 ? 3 : 1);
+        return suma % 10 === 0 ? s : null;
+      }
+      if (/^\d{9}[\dX]$/.test(s)) {
+        for (suma = 0, i = 0; i < 10; i++) suma += (s[i] === 'X' ? 10 : Number(s[i])) * (10 - i);
+        if (suma % 11) return null;
+        var base = '978' + s.slice(0, 9);
+        for (suma = 0, i = 0; i < 12; i++) suma += Number(base[i]) * (i % 2 ? 3 : 1);
+        return base + ((10 - (suma % 10)) % 10);
+      }
+      return null;
+    }
+
+    // Completa un campo solo si está vacío. Devuelve true si lo completó.
+    function completar(nombre, valor, origen) {
+      var el = campos[nombre];
+      valor = String(valor || '').trim();
+      if (!el || !valor || el.value.trim()) return false;
+      el.value = valor;
+      el.classList.add('autocompletado');
+      el.dataset.ocr = origen || '';
+      if (nombre === 'portada') mostrarPortada(valor);
+      return true;
+    }
+    form.addEventListener('input', function (e) {
+      e.target.classList.remove('autocompletado');
+      delete e.target.dataset.ocr;
+    });
+
+    function mostrarPortada(url) {
+      $('portada-img').src = url;
+      $('portada-prev').hidden = !url;
+    }
+    $('portada-quitar').addEventListener('click', function () { campos.portada.value = ''; mostrarPortada(''); });
+
+    function resumen(texto) {
+      var faltan = ['titulo', 'autor', 'editorial', 'anio'].filter(function (k) { return !campos[k].value.trim(); })
+        .map(function (k) { return NOMBRES[k]; });
+      if (faltan.length) texto += ' Quedó sin completar: <b>' + faltan.join(', ') + '</b>. Podés cargarlo ahora o guardar igual y completarlo más adelante.';
+      else texto += ' Revisá que esté bien y guardá.';
+      return texto;
+    }
+
+    // ---------- Búsqueda por ISBN ----------
+    function buscarIsbn(texto) {
+      var isbn = normalizarIsbn(texto);
+      if (!isbn) { mostrarEstado('Ese número no parece un ISBN válido. Revisalo.', 'error'); return Promise.resolve(false); }
+      ultimoBuscado = isbn;
+      if (!campos.isbn.value.trim()) { campos.isbn.value = isbn; }
+      mostrarEstado('Buscando los datos del ISBN ' + isbn + '…', 'cargando');
+      return fetch('/api/isbn/' + isbn, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
+        .then(function (j) {
+          if (!j.encontrado) {
+            mostrarEstado(j.sinConexion
+              ? 'No pude conectarme con los catálogos de libros. Probá de nuevo en un rato, sacale una foto a la tapa o cargá los datos a mano.'
+              : 'No encontré el ISBN ' + isbn + ' en los catálogos (pasa con varios libros de editoriales chicas). Probá sacarle una foto a la tapa o a la página del copyright, o cargá los datos a mano.', 'aviso');
+            return false;
+          }
+          var d = j.datos, puestos = [], distintos = [];
+          ['titulo', 'autor', 'editorial', 'anio', 'portada', 'descripcion'].forEach(function (k) {
+            if (completar(k, d[k], 'isbn')) puestos.push(k);
+            else if (NOMBRES[k] && d[k] && campos[k].value.trim().toLowerCase() !== String(d[k]).trim().toLowerCase()) distintos.push(NOMBRES[k] + ' («' + esc(d[k]) + '»)');
+          });
+          var txt = 'Encontré el libro en ' + esc(j.fuentes.join(' y ')) + '.';
+          if (!puestos.length && !distintos.length) txt = 'Los datos del catálogo coinciden con lo que ya estaba cargado.';
+          if (distintos.length) txt += ' No cambié lo que ya estaba escrito en ' + distintos.join(', ') + '.';
+          mostrarEstado(resumen(txt), 'ok');
+          return true;
+        })
+        .catch(function (e) { mostrarEstado('No se pudo buscar el ISBN: ' + esc(e.message), 'error'); return false; });
+    }
+
+    function probarCodigo() {
+      var isbn = normalizarIsbn(codigo.value);
+      if (esLibro() && isbn && isbn !== ultimoBuscado) buscarIsbn(isbn);
+    }
+    // El lector USB termina con Enter: en este campo no guardamos, buscamos los datos y pasamos al título
+    codigo.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      probarCodigo();
+      campos.titulo.focus();
+    });
+    codigo.addEventListener('change', probarCodigo);
+    codigo.addEventListener('input', function () { if (normalizarIsbn(codigo.value)) setTimeout(probarCodigo, 400); });
+    // Al abrir el formulario con un ISBN como código (por ejemplo, después de escanear un libro nuevo)
+    if (esLibro() && !campos.titulo.value.trim() && normalizarIsbn(codigo.value)) probarCodigo();
+    else if (esLibro() && !campos.titulo.value.trim() && normalizarIsbn(campos.isbn.value)) buscarIsbn(campos.isbn.value);
+
+    $('btn-buscar-isbn').addEventListener('click', function () {
+      var v = campos.isbn.value.trim() || codigo.value.trim();
+      if (!v) { mostrarEstado('Escribí o escaneá el ISBN primero.', 'aviso'); campos.isbn.focus(); return; }
+      buscarIsbn(v);
+    });
+    campos.isbn.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); if (campos.isbn.value.trim()) buscarIsbn(campos.isbn.value); }
+    });
+
+    $('btn-escanear-isbn').addEventListener('click', function () {
+      abrirCamara({ titulo: 'Escaneá el código del libro', ayuda: 'Es el código de barras de la contratapa; arriba suele decir ISBN.' }, function (texto) {
+        var isbn = normalizarIsbn(texto);
+        if (!isbn) { mostrarEstado('Leí «' + esc(texto) + '», pero no es un ISBN. Probá sacarle una foto a la tapa.', 'aviso'); return; }
+        if (!codigo.value.trim()) codigo.value = isbn;
+        campos.isbn.value = isbn;
+        buscarIsbn(isbn);
+      });
+    });
+
+    // ---------- Foto del libro ----------
+    $('btn-foto-libro').addEventListener('click', function () { fotoInput.click(); });
+    fotoInput.addEventListener('change', function () {
+      var f = fotoInput.files[0];
+      fotoInput.value = '';
+      if (f) procesarFoto(f);
+    });
+
+    // Achica la foto (las del celular son enormes) y la deja en un canvas
+    function prepararImagen(file) {
+      return new Promise(function (ok, mal) {
+        var img = new Image();
+        var url = URL.createObjectURL(file);
+        img.onload = function () {
+          var max = 2000;
+          var k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+          var c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * k);
+          c.height = Math.round(img.naturalHeight * k);
+          var cx = c.getContext('2d');
+          cx.imageSmoothingQuality = 'high';
+          cx.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          ok(c);
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No pude abrir la foto.')); };
+        img.src = url;
+      });
+    }
+
+    function codigoEnFoto(canvas) {
+      if (!window.Html5Qrcode) return Promise.resolve(null);
+      return new Promise(function (ok) { canvas.toBlob(ok, 'image/jpeg', 0.92); }).then(function (blob) {
+        if (!blob) return null;
+        var F = window.Html5QrcodeSupportedFormats;
+        var l = new window.Html5Qrcode('lector-foto', { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.CODE_128], verbose: false, useBarCodeDetectorIfSupported: true });
+        var archivo = new File([blob], 'foto.jpg', { type: 'image/jpeg' });
+        var limpiarLector = function () { try { l.clear(); } catch (e) {} };
+        return l.scanFile(archivo, false).then(function (t) { limpiarLector(); return t; }, function () { limpiarLector(); return null; });
+      });
+    }
+
+    function procesarFoto(file) {
+      lineasBox.hidden = true;
+      lineasBox.innerHTML = '';
+      mostrarEstado('Mirando la foto…', 'cargando');
+      prepararImagen(file).then(function (canvas) {
+        return codigoEnFoto(canvas).then(function (texto) {
+          var isbn = texto && normalizarIsbn(texto);
+          if (!isbn) return leerTexto(canvas);
+          if (!codigo.value.trim()) codigo.value = isbn;
+          campos.isbn.value = isbn;
+          return buscarIsbn(isbn).then(function (ok) { if (!ok) return leerTexto(canvas); });
+        });
+      }).catch(function (e) { mostrarEstado(esc(e.message || e), 'error'); });
+    }
+
+    // ---------- Lectura de texto con tesseract.js (se carga recién cuando hace falta) ----------
+    var cargaTesseract = null;
+    var worker = null;
+    function cargarTesseract() {
+      if (window.Tesseract) return Promise.resolve();
+      if (!cargaTesseract) {
+        cargaTesseract = new Promise(function (ok, mal) {
+          var s = document.createElement('script');
+          s.src = '/static/vendor/tesseract/tesseract.min.js';
+          s.onload = ok;
+          s.onerror = function () { cargaTesseract = null; mal(new Error('No se pudo cargar el lector de texto.')); };
+          document.head.appendChild(s);
+        });
+      }
+      return cargaTesseract;
+    }
+    function obtenerWorker() {
+      if (!worker) {
+        worker = cargarTesseract().then(function () {
+          return window.Tesseract.createWorker('spa', 1, {
+            workerPath: '/static/vendor/tesseract/worker.min.js',
+            corePath: '/static/vendor/tesseract-core',
+            langPath: '/static/vendor/tesseract-idioma',
+            logger: function (m) {
+              if (m.status === 'recognizing text') mostrarEstado('Leyendo el texto de la foto… ' + Math.round(m.progress * 100) + '%', 'cargando');
+              else if (m.status) mostrarEstado('Preparando el lector de texto (la primera vez tarda un poco)…', 'cargando');
+            },
+          });
+        });
+        worker.catch(function () { worker = null; });
+      }
+      return worker;
+    }
+
+    var LETRA = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g;
+    var RE_EDITORIAL = /\b(editorial|ediciones|editores|edicions|editora|ed\.)\s/i;
+    function esMayuscula(t) {
+      var l = t.match(LETRA) || [];
+      return l.length > 2 && l.filter(function (c) { return c === c.toUpperCase(); }).length / l.length > 0.8;
+    }
+    function tipoOracion(t) { return esMayuscula(t) ? t.charAt(0) + t.slice(1).toLowerCase() : t; }
+    function tipoNombre(t) {
+      return esMayuscula(t) ? t.toLowerCase().replace(/(^|[\s'.-])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }) : t;
+    }
+
+    function extraerLineas(data, factor) {
+      var out = [];
+      factor = factor || 1;
+      var agregar = function (texto, alto, y, conf, x0, x1) {
+        var t = String(texto || '').replace(/\s+/g, ' ').replace(/^[^\wÁÉÍÓÚÑáéíóúñ¿¡«"©(]+|[^\wÁÉÍÓÚÑáéíóúñ?!»".)]+$/g, '').trim();
+        var letras = (t.match(LETRA) || []).length;
+        if (letras < 2 || letras / t.length < 0.45 || conf < 45) return;
+        out.push({ texto: t, alto: alto * factor, y: y * factor, conf: conf, x0: (x0 || 0) * factor, x1: (x1 || 1e6) * factor });
+      };
+      (data.blocks || []).forEach(function (b) {
+        (b.paragraphs || []).forEach(function (p) {
+          (p.lines || []).forEach(function (l) { agregar(l.text, l.bbox ? l.bbox.y1 - l.bbox.y0 : 0, l.bbox ? l.bbox.y0 : 0, l.confidence, l.bbox && l.bbox.x0, l.bbox && l.bbox.x1); });
+        });
+      });
+      if (!out.length && data.text) data.text.split('\n').forEach(function (t, i) { agregar(t, 0, i, 100); });
+      return out;
+    }
+
+    function buscarIsbnEnTexto(texto) {
+      var re = /(?:ISBN(?:-1[03])?[:\s]*)?(97[89][\d\s-]{10,17}|\d[\d\s-]{8,12}[\dXx])/gi, m;
+      var conEtiqueta = /ISBN/i.test(texto);
+      while ((m = re.exec(texto))) {
+        var n = normalizarIsbn(m[1]);
+        if (n && (conEtiqueta || /^97[89]/.test(m[1]))) return n;
+      }
+      return null;
+    }
+
+    // Adivina título (la letra más grande), autor, editorial y año. Todo queda marcado para revisar.
+    function adivinar(lineas, texto) {
+      var puestos = [];
+      var anio = texto.match(/(?:©|\(c\)|copyright|edici[oó]n|impreso|impresi[oó]n|dep[oó]sito)[^\n]{0,60}?\b(19[4-9]\d|20[0-4]\d)\b/i);
+      if (anio && completar('anio', anio[1], 'auto')) puestos.push('anio');
+      var ed = lineas.filter(function (l) { return RE_EDITORIAL.test(l.texto + ' ') && l.texto.length < 60; })[0];
+      if (ed && completar('editorial', tipoNombre(ed.texto.replace(/^(editorial|ed\.)\s*/i, '').trim() || ed.texto), 'auto')) puestos.push('editorial');
+
+      var altos = lineas.map(function (l) { return l.alto; }).filter(Boolean).sort(function (a, b) { return a - b; });
+      if (altos.length < 2) return puestos;
+      var mediana = altos[Math.floor(altos.length / 2)];
+      var max = altos[altos.length - 1];
+      if (max < mediana * 1.3) return puestos; // texto parejo (página interior): no se adivina el título
+      var titulo = [], ultimoIdx = -2, idxTitulo = [];
+      lineas.forEach(function (l, i) {
+        if (l.alto >= max * 0.75 && !RE_EDITORIAL.test(l.texto + ' ') && (ultimoIdx < 0 || i === ultimoIdx + 1)) {
+          titulo.push(l.texto); idxTitulo.push(i); ultimoIdx = i;
+        }
+      });
+      if (titulo.length && completar('titulo', tipoOracion(titulo.join(' ')), 'auto')) puestos.push('titulo');
+      // Autor: una línea corta tipo "Nombre Apellido", que no sea el título
+      var RE_NOMBRE = /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ.'-]+(?:\s+(?:de|del|la|y)?\s*[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ.'-]+){1,3}$/;
+      var autor = lineas.filter(function (l, i) {
+        return idxTitulo.indexOf(i) < 0 && l.alto >= mediana && !RE_EDITORIAL.test(l.texto + ' ') && RE_NOMBRE.test(tipoNombre(l.texto));
+      })[0];
+      if (autor && completar('autor', tipoNombre(autor.texto), 'auto')) puestos.push('autor');
+      return puestos;
+    }
+
+    function mostrarLineas(lineas) {
+      if (!lineas.length) return;
+      var html = '<p class="lineas-ocr-tit"><b>Texto que encontré en la foto.</b> Tocá un botón para pasar esa línea a un campo:</p><ul>';
+      lineas.forEach(function (l, i) {
+        html += '<li><span class="linea-texto">' + esc(l.texto) + '</span><span class="linea-botones">' +
+          '<button type="button" class="btn btn-chico btn-sec" data-linea="' + i + '" data-campo="titulo">Título</button>' +
+          '<button type="button" class="btn btn-chico btn-sec" data-linea="' + i + '" data-campo="autor">Autor</button>' +
+          '<button type="button" class="btn btn-chico btn-sec" data-linea="' + i + '" data-campo="editorial">Editorial</button>' +
+          (/\b(1[5-9]|20)\d\d\b/.test(l.texto) ? '<button type="button" class="btn btn-chico btn-sec" data-linea="' + i + '" data-campo="anio">Año</button>' : '') +
+          '</span></li>';
+      });
+      html += '</ul><button type="button" class="link" data-cerrar-lineas>Listo, ocultar</button>';
+      lineasBox.innerHTML = html;
+      lineasBox.hidden = false;
+      lineasBox.onclick = function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-cerrar-lineas')) { lineasBox.hidden = true; return; }
+        var el = campos[b.dataset.campo];
+        var t = lineas[Number(b.dataset.linea)].texto;
+        var campo = b.dataset.campo;
+        if (campo === 'anio') t = (t.match(/\b(1[5-9]\d\d|20\d\d)\b/) || [])[1] || '';
+        else if (campo === 'titulo') t = tipoOracion(t);
+        else t = tipoNombre(t);
+        // Si el campo ya se llenó tocando otra línea, se agrega (títulos o autores en dos renglones)
+        if (el.dataset.ocr === 'toque' && el.value.trim() && campo !== 'anio') el.value = el.value.trim() + (campo === 'titulo' ? ' ' : ', ') + (campo === 'titulo' ? t.toLowerCase() : t);
+        else el.value = t;
+        el.dataset.ocr = 'toque';
+        el.classList.add('autocompletado');
+      };
+    }
+
+    function achicar(canvas, max) {
+      var k = max / Math.max(canvas.width, canvas.height);
+      if (k >= 1) return null;
+      var c = document.createElement('canvas');
+      c.width = Math.round(canvas.width * k);
+      c.height = Math.round(canvas.height * k);
+      var cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(canvas, 0, 0, c.width, c.height);
+      return c;
+    }
+    // Junta lo leído en las distintas pasadas: si una línea ocupa el mismo lugar que otra, queda la más confiable
+    function sumarLinea(l) {
+      var lineas = sumarLinea.lista;
+      for (var i = 0; i < lineas.length; i++) {
+        var o = lineas[i];
+        var solapa = Math.min(o.y + o.alto, l.y + l.alto) - Math.max(o.y, l.y);
+        var solapaX = Math.min(o.x1, l.x1) - Math.max(o.x0, l.x0);
+        if (solapa > Math.min(o.alto, l.alto) * 0.5 && solapaX > 0) {
+          if (l.conf > o.conf) lineas[i] = l;
+          return;
+        }
+      }
+      lineas.push(l);
+    }
+
+    function leerTexto(canvas) {
+      mostrarEstado('Preparando el lector de texto…', 'cargando');
+      var w, lineas = [], texto = '', isbn = null;
+      return obtenerWorker()
+        .then(function (wk) { w = wk; return w.recognize(canvas, { rotateAuto: true }, { blocks: true, text: true }); })
+        .then(function (res) {
+          var data = res.data || {};
+          texto = data.text || '';
+          lineas = extraerLineas(data, 1);
+          sumarLinea.lista = lineas;
+          isbn = buscarIsbnEnTexto(texto);
+          if (isbn) return buscarIsbn(isbn);
+          // Las letras muy grandes (el título en la tapa) se leen mejor con la foto más chica
+          return [1000, 600].reduce(function (prom, max) {
+            return prom.then(function () {
+              var chica = achicar(canvas, max);
+              if (!chica) return;
+              return w.recognize(chica, { rotateAuto: true }, { blocks: true, text: true }).then(function (r2) {
+                texto += '\n' + ((r2.data && r2.data.text) || '');
+                extraerLineas(r2.data || {}, canvas.height / chica.height).forEach(sumarLinea);
+              });
+            });
+          }, Promise.resolve()).then(function () {
+            lineas = sumarLinea.lista;
+            lineas.sort(function (a, b) { return a.y - b.y; });
+            return false;
+          });
+        })
+        .then(function (encontrado) {
+          if (!lineas.length) {
+            mostrarEstado('No pude leer texto en la foto. Probá de nuevo con más luz, de frente y sin reflejos, o cargá los datos a mano.', 'aviso');
+            return;
+          }
+          mostrarLineas(lineas);
+          if (encontrado) return;
+          var puestos = adivinar(lineas, texto);
+          var txt = puestos.length
+            ? 'Leí la foto y completé ' + puestos.map(function (k) { return NOMBRES[k]; }).join(', ') + ' (marcado en verde: revisalo).'
+            : 'Leí la foto, pero no pude saber qué es cada cosa.';
+          if (isbn) txt = 'Encontré el ISBN ' + isbn + ' en la foto pero no está en los catálogos. ' + txt;
+          mostrarEstado(resumen(txt + ' Abajo tenés el texto para pasar lo que falte.'), puestos.length ? 'ok' : 'aviso');
+        })
+        .catch(function (e) { mostrarEstado('No se pudo leer la foto: ' + esc(e && e.message ? e.message : e), 'error'); });
+    }
+  }
+
   // ---------- Lector USB en cualquier pantalla ----------
   // Los lectores USB "escriben" el código muy rápido y terminan con Enter.
   // Si eso pasa fuera de un campo de texto, vamos directo a buscar el código.

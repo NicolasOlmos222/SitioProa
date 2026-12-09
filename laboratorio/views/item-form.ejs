@@ -2,7 +2,7 @@
 <section class="bloque">
   <h1><%= item.id ? 'Editar ítem' : 'Cargar ítem nuevo' %></h1>
   <% if (error) { %><div class="aviso aviso-error"><%= error %></div><% } %>
-  <form method="post" action="<%= item.id ? '/items/' + item.id : '/items' %>" class="form" autocomplete="off">
+  <form method="post" action="<%= item.id ? '/items/' + item.id : '/items' %>" class="form" id="form-item" autocomplete="off">
     <fieldset class="tipos">
       <legend>¿Qué es?</legend>
       <% for (const t of ['libro', 'kit', 'herramienta']) { %>
@@ -15,13 +15,47 @@
         <button type="button" class="btn btn-sec" data-camara="codigo-item">Cámara</button>
       </div>
     </label>
-    <label>Título / nombre <input name="titulo" value="<%= item.titulo || '' %>" required <%= item.codigo && !item.id ? 'autofocus' : '' %>></label>
-    <div class="grilla-2">
-      <label><span>Autor <small>(libros)</small></span><input name="autor" value="<%= item.autor || '' %>"></label>
-      <label>Editorial / marca <input name="editorial" value="<%= item.editorial || '' %>"></label>
+
+    <div class="datos-libro" data-solo-libro>
+      <p class="datos-libro-tit"><b>Completar los datos con la cámara</b>
+        <span class="gris">Si el código de arriba es el ISBN del libro, los datos se buscan solos.</span></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-sec" id="btn-foto-libro">Sacar foto al libro</button>
+        <button type="button" class="btn btn-sec" id="btn-escanear-isbn">Escanear el ISBN</button>
+      </div>
+      <p class="nota">La foto puede ser del código de barras de atrás, de la página con el ISBN (la del copyright) o de la tapa. Lo que no se detecte queda vacío para cargarlo ahora o más adelante.</p>
+      <input type="file" id="foto-libro" accept="image/*" capture="environment" hidden>
+      <div id="lector-foto" hidden></div>
+      <div id="datos-libro-estado" class="datos-libro-estado" role="status" hidden></div>
+      <div id="lineas-ocr" class="lineas-ocr" hidden></div>
+    </div>
+
+    <div class="con-portada">
+      <div class="con-portada-campos">
+        <label><span>Título / nombre <small data-solo-libro>(si no lo sabés, dejalo vacío y completalo después)</small></span>
+          <input name="titulo" id="f-titulo" value="<%= item.titulo || '' %>" <%= item.codigo && !item.id ? 'autofocus' : '' %>></label>
+        <div class="grilla-2">
+          <label><span>Autor <small>(libros)</small></span><input name="autor" id="f-autor" value="<%= item.autor || '' %>"></label>
+          <label>Editorial / marca <input name="editorial" id="f-editorial" value="<%= item.editorial || '' %>"></label>
+        </div>
+        <div class="grilla-2" data-solo-libro>
+          <label>ISBN
+            <div class="escaner-fila">
+              <input name="isbn" id="f-isbn" value="<%= item.isbn || '' %>" inputmode="numeric" placeholder="978…">
+              <button type="button" class="btn btn-sec" id="btn-buscar-isbn" title="Buscar los datos de este ISBN">Buscar</button>
+            </div>
+          </label>
+          <label>Año de edición <input name="anio" id="f-anio" value="<%= item.anio || '' %>" inputmode="numeric" maxlength="4"></label>
+        </div>
+      </div>
+      <figure class="portada-prev" id="portada-prev" <%= item.portada ? '' : 'hidden' %>>
+        <img id="portada-img" src="<%= item.portada || '' %>" alt="Tapa" referrerpolicy="no-referrer" onerror="if (this.getAttribute('src')) this.parentNode.hidden = true">
+        <button type="button" class="link" id="portada-quitar">Quitar tapa</button>
+      </figure>
+      <input type="hidden" name="portada" id="f-portada" value="<%= item.portada || '' %>">
     </div>
     <label>Ubicación <input name="ubicacion" value="<%= item.ubicacion || '' %>" placeholder="Ej.: Estante 3, Armario de robótica"></label>
-    <label>Descripción o contenido del kit <textarea name="descripcion" rows="4" placeholder="Ej.: 1 placa Arduino Uno, 1 protoboard, 20 cables…"><%= item.descripcion || '' %></textarea></label>
+    <label>Descripción o contenido del kit <textarea name="descripcion" id="f-descripcion" rows="4" placeholder="Ej.: 1 placa Arduino Uno, 1 protoboard, 20 cables…"><%= item.descripcion || '' %></textarea></label>
     <div class="acciones">
       <button class="btn" type="submit">Guardar</button>
       <% if (!item.id) { %><button class="btn btn-sec" type="submit" name="otro" value="1">Guardar y cargar otro</button><% } %>

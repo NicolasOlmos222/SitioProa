@@ -13,6 +13,8 @@ Sistema web para prestar libros de la biblioteca a estudiantes y registrar el re
   - *Estudiante*: si administración le pone contraseña, entra con su DNI y ve sus préstamos.
 - Vencimientos, historial por ítem y por persona, descarga de planilla (CSV para Excel), importación de inventario/estudiantes/docentes desde CSV.
 - Con el lector USB no hace falta hacer clic en ningún campo: en cualquier pantalla, si pasás un código, abre el ítem.
+- **Datos del libro con la cámara**: al cargar o editar un libro, si el código es el ISBN se buscan solos título, autor, editorial, año y tapa (Open Library y Google Books). También se puede escanear el ISBN o **sacarle una foto al libro**: primero se busca el código de barras en la foto; si no hay, se lee el texto (tapa o página del copyright) con OCR en el mismo celular, se detecta el ISBN si aparece y si no se completan los campos que se puedan reconocer. Lo que no se detecta queda vacío.
+- **Libros incompletos**: un ítem se puede guardar solo con el código. Los libros sin título, autor o editorial aparecen en *Catálogo › Libros con datos incompletos* y en un aviso del inicio, para completarlos después.
 
 ## Instalar en Coolify
 
@@ -40,6 +42,7 @@ También se puede usar el *Build Pack* **Dockerfile**: en ese caso agregá un *P
 | `PRESTAMO_DIAS_LIBRO` | Días para devolver un libro | 14 |
 | `PRESTAMO_DIAS_KIT` | Días para devolver un kit/herramienta | 7 |
 | `TZ` | Zona horaria | America/Argentina/Buenos_Aires |
+| `GOOGLE_BOOKS_API_KEY` | Opcional. Clave de la API de Google Books para buscar libros por ISBN. Sin clave se usa Open Library y Google sin clave (que a veces rechaza por cupo) | vacía |
 
 ## Correr en una PC (sin Docker)
 
@@ -55,10 +58,12 @@ ADMIN_PASSWORD=algo-seguro npm start
 
 - Node.js + Express, vistas con EJS, sin frameworks del lado del navegador.
 - Base de datos SQLite usando el módulo que trae Node (`node:sqlite`), sin dependencias compiladas.
+- Lectura de texto en fotos con [tesseract.js](https://github.com/naptha/tesseract.js) (corre en el navegador; el motor y el idioma español se sirven desde la propia app, no hace falta internet para eso).
 - Lectura por cámara con [html5-qrcode](https://github.com/mebjas/html5-qrcode) (EAN-13, EAN-8, UPC, Code 128, Code 39, ITF, Codabar, QR y PDF417 para el DNI).
 
 ```
 src/server.js         rutas y reglas (quién puede prestar o retirar qué)
+src/isbn.js           búsqueda de datos de libros por ISBN
 src/db.js             tablas
 views/                pantallas
 public/js/app.js      cámara, lector USB y buscador de estudiantes

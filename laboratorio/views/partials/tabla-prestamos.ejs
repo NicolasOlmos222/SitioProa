@@ -8,14 +8,14 @@
   <tbody>
   <% for (const p of lista) { const vencido = !p.devuelto_en && p.vence && p.vence < hoy; %>
     <tr class="<%= vencido ? 'fila-vencida' : '' %>">
-      <td><a href="/items/<%= p.item_id %>"><%= p.titulo %></a><br><small class="gris"><%= tipoLabel(p.tipo) %> · <code><%= p.codigo %></code></small></td>
+      <td><a href="/items/<%= p.item_id %>"><%= tituloItem(p) %></a><br><small class="gris"><%= tipoLabel(p.tipo) %> · <code><%= p.codigo %></code></small></td>
       <td><a href="/personas/<%= p.persona_id %>"><%= nombreCompleto(p) %></a><br><small class="gris"><%= rolLabel(p.rol) %><%= p.curso ? ' · ' + p.curso : '' %></small></td>
       <td data-l="Salió"><%= fmtFecha(p.salida) %></td>
       <td data-l="Vence"><%= fmtFecha(p.vence) %><% if (vencido) { %> <span class="sello sello-vencido">Vencido</span><% } %></td>
       <% if (typeof conDevuelto !== 'undefined' && conDevuelto) { %><td data-l="Devuelto"><%= p.devuelto_en ? fmtFecha(p.devuelto_en) : '—' %></td><% } %>
       <td class="der">
         <% if (!p.devuelto_en) { %>
-        <form method="post" action="/items/<%= p.item_id %>/devolver" data-confirmar="¿Registrar la devolución de «<%= p.titulo %>»?">
+        <form method="post" action="/items/<%= p.item_id %>/devolver" data-confirmar="¿Registrar la devolución de «<%= tituloItem(p) %>»?">
           <input type="hidden" name="volver" value="inicio">
           <button class="btn btn-chico btn-sec">Devolver</button>
         </form>
