@@ -1,20 +1,27 @@
-<%- include('partials/head', { titulo: item.titulo }) %>
+<%- include('partials/head', { titulo: tituloItem(item) }) %>
 <p class="migas"><a href="/items">Catálogo</a> / <%= tipoLabel(item.tipo) %></p>
 
 <section class="bloque ficha-item">
   <div class="ficha-item-cab">
-    <div>
+    <% if (item.portada) { %><img class="portada" src="<%= item.portada %>" alt="Tapa" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><% } %>
+    <div class="ficha-item-txt">
       <span class="etiqueta-tipo tipo-<%= item.tipo %>"><%= tipoLabel(item.tipo) %></span>
-      <h1><%= item.titulo %></h1>
-      <% if (item.autor) { %><p class="autor"><%= item.autor %><%= item.editorial ? ' · ' + item.editorial : '' %></p><% } %>
+      <h1><%= tituloItem(item) %></h1>
+      <% if (item.autor || item.editorial) { %><p class="autor"><%= [item.autor, item.editorial].filter(Boolean).join(' · ') %></p><% } %>
     </div>
     <%- include('partials/estado', { it: item, prestado: !!prestamo }) %>
   </div>
   <dl class="datos">
     <div><dt>Código</dt><dd><code><%= item.codigo %></code></dd></div>
+    <% if (item.isbn && item.isbn !== item.codigo) { %><div><dt>ISBN</dt><dd><code><%= item.isbn %></code></dd></div><% } %>
+    <% if (item.anio) { %><div><dt>Año</dt><dd><%= item.anio %></dd></div><% } %>
     <% if (item.ubicacion) { %><div><dt>Ubicación</dt><dd><%= item.ubicacion %></dd></div><% } %>
     <% if (item.descripcion) { %><div class="datos-ancho"><dt>Descripción / contenido</dt><dd class="pre"><%= item.descripcion %></dd></div><% } %>
   </dl>
+  <% const falta = faltantes(item); if (falta.length) { %>
+  <p class="aviso aviso-pendiente">Faltan datos: <%= falta.join(', ') %>.
+    <% if (user.rol === 'admin') { %><a href="/items/<%= item.id %>/editar">Completar ahora</a><% } %></p>
+  <% } %>
 </section>
 
 <% if (prestamo) { const venc = prestamo.vence && prestamo.vence < hoy; %>

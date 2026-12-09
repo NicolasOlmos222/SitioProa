@@ -14,19 +14,21 @@
     <option value="disponible" <%= estado === 'disponible' ? 'selected' : '' %>>Disponibles</option>
     <option value="prestado" <%= estado === 'prestado' ? 'selected' : '' %>>Afuera</option>
     <option value="baja" <%= estado === 'baja' ? 'selected' : '' %>>De baja</option>
+    <option value="incompleto" <%= estado === 'incompleto' ? 'selected' : '' %>>Libros con datos incompletos</option>
   </select>
   <button class="btn btn-sec">Filtrar</button>
 </form>
 <% if (!items.length) { %>
   <p class="vacio">No hay ítems<%= q || tipo || estado ? ' con esos filtros' : ' cargados todavía' %>.</p>
 <% } else { %>
-<p class="gris"><%= items.length %> resultado<%= items.length === 1 ? '' : 's' %></p>
+<p class="gris"><%= items.length %> resultado<%= items.length === 1 ? '' : 's' %><% if (estado === 'incompleto') { %>. Tocá un libro y después <b>Editar</b> para completarlo (podés usar la cámara para buscar los datos).<% } %></p>
 <div class="tabla-scroll"><table class="tabla">
   <thead><tr><th>Título / nombre</th><th>Tipo</th><th>Código</th><th>Estado</th></tr></thead>
   <tbody>
   <% for (const it of items) { %>
     <tr>
-      <td><a href="/items/<%= it.id %>"><%= it.titulo %></a><% if (it.autor) { %><br><small class="gris"><%= it.autor %></small><% } %></td>
+      <td><a href="/items/<%= it.id %>"><%= tituloItem(it) %></a><% if (it.autor) { %><br><small class="gris"><%= it.autor %></small><% } %>
+        <% const f = faltantes(it); if (f.length) { %><br><small class="falta">Falta: <%= f.join(', ') %></small><% } %></td>
       <td><%= tipoLabel(it.tipo) %></td>
       <td><code><%= it.codigo %></code></td>
       <td><%- include('partials/estado', { it }) %><% if (it.prestamo_id) { %><br><small class="gris"><%= nombreCompleto(it) %></small><% } %></td>

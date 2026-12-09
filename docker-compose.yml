@@ -106,6 +106,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-}
       PRESTAMO_DIAS_LIBRO: ${PRESTAMO_DIAS_LIBRO:-14}
       PRESTAMO_DIAS_KIT: ${PRESTAMO_DIAS_KIT:-7}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}  # opcional: mejora la búsqueda de libros por ISBN
       TZ: ${TZ:-America/Argentina/Buenos_Aires}
     volumes:
       - biblioteca-datos:/app/data
