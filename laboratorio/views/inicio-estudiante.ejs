@@ -12,6 +12,7 @@
         <strong><%= tituloItem(p) %></strong>
         <% if (p.autor) { %><span class="gris"><%= p.autor %></span><% } %>
         <span>Devolver antes del <b><%= fmtFecha(p.vence) %></b><% if (venc) { %> · <span class="sello sello-vencido">Vencido</span><% } %></span>
+        <% const d = diasDesde(p.salida); if (d >= DIAS_AVISO) { %><span class="dias-demorado">Lo tenés hace <%= d %> días.</span><% } %>
       </li>
     <% } %>
     </ul>
