@@ -10,6 +10,7 @@ const { db } = require('./db');
 const SQLiteStore = require('./session-store');
 const { parseCSV } = require('./csv');
 const { normalizarIsbn, buscarLibro } = require('./isbn');
+const { iniciarAvisos } = require('./avisos');
 
 const PORT = Number(process.env.PORT || 3000);
 const DIAS_LIBRO = Number(process.env.PRESTAMO_DIAS_LIBRO || 14);
@@ -786,7 +787,24 @@ app.post('/importar', soloAdmin, (req, res) => {
 });
 
 // ---------- Mi cuenta ----------
-app.get('/cuenta', auth(), (req, res) => res.render('cuenta', { error: null }));
+const avisos = iniciarAvisos({
+  db, SQL_PRESTAMOS, DIAS_AVISO, institucion: NOMBRE_INSTITUCION,
+  h: { diasDesde, nombreCompleto, tituloItem, fmtFecha, hoyISO, sumarDias },
+});
+function datosCuenta(req) {
+  if (req.user.rol !== 'admin') return { mail: null };
+  return { mail: { configurado: avisos.configurado, destinatarios: avisos.destinatarios().length, ultimo: avisos.ultimoResumen() } };
+}
+app.get('/cuenta', auth(), (req, res) => res.render('cuenta', { error: null, ...datosCuenta(req) }));
+app.post('/cuenta/probar-mail', soloAdmin, async (req, res) => {
+  try {
+    await avisos.probar(limpiar(req.body.email));
+    flash(req, 'ok', `Mail de prueba enviado a ${limpiar(req.body.email)}.`);
+  } catch (e) {
+    flash(req, 'error', `No se pudo mandar el mail: ${e.message}`);
+  }
+  res.redirect('/cuenta');
+});
 app.post('/cuenta', auth(), (req, res) => {
   const { actual = '', nueva = '', repetir = '' } = req.body;
   if (!req.user.password_hash || !bcrypt.compareSync(actual, req.user.password_hash)) return res.status(400).render('cuenta', { error: 'La contraseña actual no es correcta.' });

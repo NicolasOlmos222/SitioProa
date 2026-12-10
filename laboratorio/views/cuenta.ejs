@@ -11,4 +11,20 @@
     <button class="btn" type="submit">Guardar</button>
   </form>
 </section>
+<% if (typeof mail !== 'undefined' && mail) { %>
+<section class="bloque estrecho">
+  <h2>Avisos por mail</h2>
+  <% if (!mail.configurado) { %>
+    <p>El envío de mails no está configurado. Hay que cargar los datos del servidor de correo (<code>SMTP_HOST</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code>, <code>MAIL_FROM</code>) en el servidor.</p>
+  <% } else { %>
+    <p>De lunes a viernes a la mañana se manda la lista de préstamos a <b><%= mail.destinatarios %></b> <%= mail.destinatarios === 1 ? 'docente' : 'docentes' %> con mail cargado<% if (mail.ultimo) { %> (último envío: <%= fmtFecha(mail.ultimo) %>)<% } %>.
+      Cuando un préstamo cumple <%= DIAS_AVISO %> días, también le llega un recordatorio a quien lo tiene, si tiene mail.</p>
+    <% if (!mail.destinatarios) { %><p class="aviso aviso-pendiente">Ningún docente tiene mail cargado todavía. Se carga en <a href="/personas">Personas</a>.</p><% } %>
+    <form method="post" action="/cuenta/probar-mail" class="form">
+      <label>Mandar la lista de hoy a este mail, para probar <input type="email" name="email" value="<%= user.email || '' %>" required></label>
+      <button class="btn btn-sec" type="submit">Mandar prueba</button>
+    </form>
+  <% } %>
+</section>
+<% } %>
 <%- include('partials/foot') %>

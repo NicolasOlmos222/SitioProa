@@ -107,6 +107,14 @@ services:
       PRESTAMO_DIAS_LIBRO: ${PRESTAMO_DIAS_LIBRO:-14}
       PRESTAMO_DIAS_KIT: ${PRESTAMO_DIAS_KIT:-7}
       PRESTAMO_DIAS_AVISO: ${PRESTAMO_DIAS_AVISO:-15}
+      # Avisos por mail (opcional): sin SMTP_HOST no se manda nada
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_HORA: ${MAIL_HORA:-8}
+      APP_URL: https://${DOMINIO_LABORATORIO:-laboratorio.proatecnicasf.com.ar}
       GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}  # opcional: mejora la búsqueda de libros por ISBN
       TZ: ${TZ:-America/Argentina/Buenos_Aires}
     volumes:
