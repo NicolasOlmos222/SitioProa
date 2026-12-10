@@ -9,9 +9,9 @@
         <label class="opcion"><input type="radio" name="tipo" value="<%= t %>" <%= item.tipo === t ? 'checked' : '' %>> <%= tipoLabel(t) %></label>
       <% } %>
     </fieldset>
-    <label>Código de barras
+    <label><span>Código de barras <small data-solo-libro>(si el libro todavía no tiene, dejalo vacío)</small></span>
       <div class="escaner-fila">
-        <input name="codigo" id="codigo-item" value="<%= item.codigo || '' %>" required <%= item.codigo ? '' : 'autofocus' %> placeholder="Pasá el lector sobre la etiqueta">
+        <input name="codigo" id="codigo-item" value="<%= item.codigo || '' %>" <%= item.codigo || item.id ? '' : 'autofocus' %> placeholder="Pasá el lector sobre la etiqueta">
         <button type="button" class="btn btn-sec" data-camara="codigo-item">Cámara</button>
       </div>
     </label>
@@ -53,6 +53,12 @@
         <button type="button" class="link" id="portada-quitar">Quitar tapa</button>
       </figure>
       <input type="hidden" name="portada" id="f-portada" value="<%= item.portada || '' %>">
+    </div>
+    <div class="grilla-3" data-solo-libro>
+      <label>N° de inventario <input name="inventario" value="<%= item.inventario || '' %>" inputmode="numeric"></label>
+      <label><span>Marbete <small>(letras del lomo)</small></span><input name="marbete" value="<%= item.marbete || '' %>" placeholder="Ej.: AFR"></label>
+      <label>Categoría <input name="categoria" value="<%= item.categoria || '' %>" list="categorias" placeholder="Ej.: Narrativa"></label>
+      <datalist id="categorias"><% for (const c of ['Narrativa','Lírica','Dramática','Ensayo','Libros ilustrados','Colecciones']) { %><option value="<%= c %>"><% } %></datalist>
     </div>
     <label>Ubicación <input name="ubicacion" value="<%= item.ubicacion || '' %>" placeholder="Ej.: Estante 3, Armario de robótica"></label>
     <label>Descripción o contenido del kit <textarea name="descripcion" id="f-descripcion" rows="4" placeholder="Ej.: 1 placa Arduino Uno, 1 protoboard, 20 cables…"><%= item.descripcion || '' %></textarea></label>

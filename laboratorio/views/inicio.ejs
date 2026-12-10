@@ -12,6 +12,10 @@
   <div><b><%= stats.estudiantes %></b><span>estudiantes</span></div>
 </div>
 
+<% if (user.rol === 'admin' && stats.sinCodigo) { %>
+<p class="aviso aviso-pendiente"><%= stats.sinCodigo === 1 ? 'Hay 1 libro' : 'Hay ' + stats.sinCodigo + ' libros' %> sin código de barras.
+  <a href="/items/sin-codigo">Asignar códigos</a></p>
+<% } %>
 <% if (user.rol === 'admin' && stats.incompletos) { %>
 <p class="aviso aviso-pendiente"><%= stats.incompletos === 1 ? 'Hay 1 libro' : 'Hay ' + stats.incompletos + ' libros' %> con datos sin completar.
   <a href="/items?estado=incompleto">Ver y completar</a></p>

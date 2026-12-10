@@ -286,3 +286,29 @@ input.autocompletado, textarea.autocompletado { background: #eef5ef; border-colo
 .ficha-item-txt { flex: 1; min-width: 0; }
 .falta { color: var(--ocre); }
 .aviso-pendiente { background: var(--ocre-claro); border-color: #e0c49c; color: #5e3a0f; }
+
+/* ---------- Libros sin código de barras ---------- */
+.sin-codigo { font-size: .85rem; color: var(--ocre); }
+.grilla-3 { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 14px; }
+@media (max-width: 600px) { .grilla-3 { grid-template-columns: 1fr 1fr; } }
+.asignar-codigo { margin-top: 16px; padding: 12px 14px; background: var(--ocre-claro); border: 1px solid #e0c49c; border-radius: 5px; }
+.asignar-codigo label { display: block; margin-bottom: 8px; color: #5e3a0f; }
+.lista-codigos { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--tinta); }
+.lista-codigos li { display: grid; grid-template-columns: 70px 1fr minmax(260px, 340px); gap: 6px 14px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--linea); }
+.lista-codigos li:hover { background: #faf6ec; }
+.lc-marbete { display: flex; flex-direction: column; line-height: 1.2; font-family: var(--mono); }
+.lc-marbete b { font-size: 1.05rem; }
+.lc-marbete small { color: var(--gris); }
+.lc-libro { display: flex; flex-direction: column; min-width: 0; }
+.lc-form { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; align-items: center; }
+.lc-form input[name=codigo] { flex: 1; min-width: 120px; width: auto; padding: 6px 9px; font-family: var(--mono); }
+.lc-estado { flex-basis: 100%; font-size: .85rem; }
+.lc-estado:empty { display: none; }
+.lc-ok { color: var(--verde-2); font-weight: 600; }
+.lc-error { color: var(--rojo); }
+.lista-codigos li.lc-listo { background: var(--verde-claro); }
+.lista-codigos li.lc-listo .lc-libro a { color: var(--gris); }
+@media (max-width: 640px) {
+  .lista-codigos li { grid-template-columns: 56px 1fr; }
+  .lc-form { grid-column: 1 / -1; }
+}

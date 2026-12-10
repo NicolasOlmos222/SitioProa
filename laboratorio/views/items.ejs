@@ -1,10 +1,10 @@
 <%- include('partials/head', { titulo: 'Catálogo' }) %>
 <div class="titulo-con-accion">
   <h1>Catálogo</h1>
-  <% if (user.rol === 'admin') { %><a class="btn" href="/items/nuevo">Cargar ítem</a><% } %>
+  <% if (user.rol === 'admin') { %><div class="acciones"><a class="btn btn-sec" href="/items/sin-codigo">Asignar códigos</a><a class="btn" href="/items/nuevo">Cargar ítem</a></div><% } %>
 </div>
 <form class="filtros" method="get">
-  <input type="search" name="q" value="<%= q %>" placeholder="Buscar título, autor o código">
+  <input type="search" name="q" value="<%= q %>" placeholder="Buscar título, autor, código o inventario">
   <select name="tipo">
     <option value="">Todo</option>
     <% for (const t of ['libro','kit','herramienta']) { %><option value="<%= t %>" <%= tipo === t ? 'selected' : '' %>><%= tipoLabel(t) %>s</option><% } %>
@@ -15,22 +15,24 @@
     <option value="prestado" <%= estado === 'prestado' ? 'selected' : '' %>>Afuera</option>
     <option value="baja" <%= estado === 'baja' ? 'selected' : '' %>>De baja</option>
     <option value="incompleto" <%= estado === 'incompleto' ? 'selected' : '' %>>Libros con datos incompletos</option>
+    <option value="sincodigo" <%= estado === 'sincodigo' ? 'selected' : '' %>>Libros sin código de barras</option>
   </select>
   <button class="btn btn-sec">Filtrar</button>
 </form>
 <% if (!items.length) { %>
   <p class="vacio">No hay ítems<%= q || tipo || estado ? ' con esos filtros' : ' cargados todavía' %>.</p>
 <% } else { %>
-<p class="gris"><%= items.length %> resultado<%= items.length === 1 ? '' : 's' %><% if (estado === 'incompleto') { %>. Tocá un libro y después <b>Editar</b> para completarlo (podés usar la cámara para buscar los datos).<% } %></p>
+<p class="gris"><%= items.length %> resultado<%= items.length === 1 ? '' : 's' %><% if (estado === 'incompleto') { %>. Tocá un libro y después <b>Editar</b> para completarlo (podés usar la cámara para buscar los datos).<% } %><% if (estado === 'sincodigo' && user.rol === 'admin') { %>. Para asignarles el código de a uno, usá <a href="/items/sin-codigo">Asignar códigos</a>.<% } %></p>
 <div class="tabla-scroll"><table class="tabla">
-  <thead><tr><th>Título / nombre</th><th>Tipo</th><th>Código</th><th>Estado</th></tr></thead>
+  <thead><tr><th>Título / nombre</th><th>Tipo</th><th>Código</th><th>Marbete</th><th>Estado</th></tr></thead>
   <tbody>
   <% for (const it of items) { %>
     <tr>
       <td><a href="/items/<%= it.id %>"><%= tituloItem(it) %></a><% if (it.autor) { %><br><small class="gris"><%= it.autor %></small><% } %>
         <% const f = faltantes(it); if (f.length) { %><br><small class="falta">Falta: <%= f.join(', ') %></small><% } %></td>
       <td><%= tipoLabel(it.tipo) %></td>
-      <td><code><%= it.codigo %></code></td>
+      <td><% if (it.codigo) { %><code><%= it.codigo %></code><% } else { %><span class="sin-codigo">sin código</span><% } %></td>
+      <td><%= marbeteItem(it) %></td>
       <td><%- include('partials/estado', { it }) %><% if (it.prestamo_id) { %><br><small class="gris"><%= nombreCompleto(it) %></small><% } %></td>
     </tr>
   <% } %>

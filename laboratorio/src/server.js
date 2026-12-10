@@ -93,6 +93,7 @@ app.use((req, res, next) => {
   res.locals.tipoLabel = tipoLabel;
   res.locals.tituloItem = tituloItem;
   res.locals.faltantes = faltantes;
+  res.locals.marbeteItem = marbeteItem;
   res.locals.rolLabel = rolLabel;
   res.locals.hoy = hoyISO();
   next();
@@ -110,15 +111,23 @@ function tipoLabel(t) {
 }
 // Un ítem se puede guardar sin título (para completarlo después): se muestra con su código
 function tituloItem(it) {
-  return (it && it.titulo) || `Sin título (${it && it.codigo})`;
+  if (it && it.titulo) return it.titulo;
+  if (it && it.codigo) return `Sin título (${it.codigo})`;
+  if (it && it.inventario) return `Sin título (inventario ${it.inventario})`;
+  return 'Sin título';
+}
+// Cómo se ve el marbete del lomo: etiqueta y número de inventario
+function marbeteItem(it) {
+  return [it && it.marbete, it && it.inventario].filter(Boolean).join(' · ');
 }
 // Datos importantes que todavía no se cargaron (solo para libros)
 function faltantes(it) {
   if (!it || it.tipo !== 'libro') return [];
-  return [['titulo', 'título'], ['autor', 'autor'], ['editorial', 'editorial']]
+  return [['titulo', 'título'], ['autor', 'autor']]
     .filter(([k]) => !it[k]).map(([, nombre]) => nombre);
 }
-const SQL_INCOMPLETO = "(i.tipo = 'libro' AND (COALESCE(i.titulo,'') = '' OR COALESCE(i.autor,'') = '' OR COALESCE(i.editorial,'') = ''))";
+const SQL_SIN_CODIGO = "(i.tipo = 'libro' AND COALESCE(i.codigo,'') = '')";
+const SQL_INCOMPLETO = "(i.tipo = 'libro' AND (COALESCE(i.titulo,'') = '' OR COALESCE(i.autor,'') = ''))";
 function rolLabel(r) {
   return { admin: 'Administración', docente: 'Docente', estudiante: 'Estudiante' }[r] || r;
 }
@@ -161,6 +170,7 @@ const soloAdmin = auth('admin');
 
 // ---------- Consultas ----------
 const qItemPorCodigo = db.prepare('SELECT * FROM items WHERE codigo = ?');
+const qItemPorInventario = db.prepare('SELECT * FROM items WHERE inventario = ?');
 const qItem = db.prepare('SELECT * FROM items WHERE id = ?');
 const qPrestamoAbierto = db.prepare(`
   SELECT p.*, u.nombre, u.apellido, u.rol, u.curso, u.dni,
@@ -175,7 +185,7 @@ const qHistorialItem = db.prepare(`
   WHERE p.item_id = ? ORDER BY p.salida DESC LIMIT 30`);
 
 const SQL_PRESTAMOS = `
-  SELECT p.*, i.codigo, i.titulo, i.tipo, i.autor,
+  SELECT p.*, i.codigo, i.titulo, i.tipo, i.autor, i.inventario, i.marbete,
          u.nombre, u.apellido, u.rol, u.curso, u.dni,
          r.nombre AS reg_nombre, r.apellido AS reg_apellido
   FROM prestamos p
@@ -232,7 +242,8 @@ app.get('/', auth(), (req, res) => {
       (SELECT COUNT(*) FROM items WHERE activo = 1 AND tipo <> 'libro') AS kits,
       (SELECT COUNT(*) FROM prestamos WHERE devuelto_en IS NULL) AS afuera,
       (SELECT COUNT(*) FROM usuarios WHERE rol = 'estudiante' AND activo = 1) AS estudiantes,
-      (SELECT COUNT(*) FROM items i WHERE i.activo = 1 AND ${SQL_INCOMPLETO}) AS incompletos`).get();
+      (SELECT COUNT(*) FROM items i WHERE i.activo = 1 AND ${SQL_INCOMPLETO}) AS incompletos,
+      (SELECT COUNT(*) FROM items i WHERE i.activo = 1 AND ${SQL_SIN_CODIGO}) AS sinCodigo`).get();
   const ultimos = db.prepare(`${SQL_PRESTAMOS} ORDER BY COALESCE(p.devuelto_en, p.salida) DESC LIMIT 8`).all();
   res.render('inicio', { activos, misKits, vencidos, stats, ultimos });
 });
@@ -241,22 +252,26 @@ app.get('/', auth(), (req, res) => {
 app.get('/escanear', staff, (req, res) => {
   const codigo = limpiar(req.query.codigo);
   if (!codigo) return res.render('escanear', { codigo: '' });
-  const item = qItemPorCodigo.get(codigo);
+  // También se puede escribir el número de inventario del marbete
+  const item = qItemPorCodigo.get(codigo) || qItemPorInventario.get(codigo.replace(/^0+(?=\d)/, ''));
   if (item) return res.redirect(`/items/${item.id}`);
-  res.render('codigo-desconocido', { codigo });
+  const sinCodigo = req.user.rol === 'admin'
+    ? db.prepare(`SELECT COUNT(*) AS n FROM items i WHERE i.activo = 1 AND ${SQL_SIN_CODIGO}`).get().n
+    : 0;
+  res.render('codigo-desconocido', { codigo, sinCodigo });
 });
 
 // ---------- Items ----------
 app.get('/items', staff, (req, res) => {
   const q = limpiar(req.query.q);
   const tipo = ['libro', 'kit', 'herramienta'].includes(req.query.tipo) ? req.query.tipo : '';
-  const estado = ['disponible', 'prestado', 'baja', 'incompleto'].includes(req.query.estado) ? req.query.estado : '';
+  const estado = ['disponible', 'prestado', 'baja', 'incompleto', 'sincodigo'].includes(req.query.estado) ? req.query.estado : '';
   const where = [];
   const params = [];
   if (q) {
-    where.push('(i.titulo LIKE ? OR i.autor LIKE ? OR i.codigo LIKE ? OR i.descripcion LIKE ? OR i.isbn LIKE ? OR i.editorial LIKE ?)');
+    where.push('(i.titulo LIKE ? OR i.autor LIKE ? OR i.codigo LIKE ? OR i.descripcion LIKE ? OR i.isbn LIKE ? OR i.editorial LIKE ? OR i.marbete LIKE ? OR i.inventario = ?)');
     const like = `%${q}%`;
-    params.push(like, like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like, q);
   }
   if (tipo) { where.push('i.tipo = ?'); params.push(tipo); }
   if (estado === 'baja') where.push('i.activo = 0');
@@ -265,6 +280,7 @@ app.get('/items', staff, (req, res) => {
     if (estado === 'prestado') where.push('p.id IS NOT NULL');
     if (estado === 'disponible') where.push('p.id IS NULL');
     if (estado === 'incompleto') where.push(SQL_INCOMPLETO);
+    if (estado === 'sincodigo') where.push(SQL_SIN_CODIGO);
   }
   const items = db.prepare(`
     SELECT i.*, p.id AS prestamo_id, p.vence, u.nombre, u.apellido
@@ -272,7 +288,7 @@ app.get('/items', staff, (req, res) => {
     LEFT JOIN prestamos p ON p.item_id = i.id AND p.devuelto_en IS NULL
     LEFT JOIN usuarios u ON u.id = p.persona_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-    ORDER BY i.tipo, i.titulo COLLATE NOCASE LIMIT 500`).all(...params);
+    ORDER BY i.tipo, i.titulo COLLATE NOCASE LIMIT 2000`).all(...params);
   res.render('items', { items, q, tipo, estado });
 });
 
@@ -286,7 +302,10 @@ app.get('/items/nuevo', soloAdmin, (req, res) => {
 function leerItem(body) {
   const portada = limpiar(body.portada);
   return {
-    codigo: limpiar(body.codigo),
+    codigo: limpiar(body.codigo) || null,
+    inventario: limpiar(body.inventario).replace(/^0+(?=\d)/, ''),
+    marbete: limpiar(body.marbete).toUpperCase(),
+    categoria: limpiar(body.categoria),
     tipo: ['libro', 'kit', 'herramienta'].includes(body.tipo) ? body.tipo : 'libro',
     titulo: limpiar(body.titulo),
     autor: limpiar(body.autor),
@@ -316,15 +335,64 @@ app.get('/api/isbn/:isbn', soloAdmin, async (req, res) => {
   }
 });
 
+// Devuelve el error a mostrar, o null si el ítem se puede guardar
+function errorItem(it) {
+  if (!it.codigo && !it.titulo && !it.inventario) return 'Poné al menos el código de barras, el título o el número de inventario.';
+  if (!it.codigo && it.tipo !== 'libro') return 'Los kits y herramientas necesitan código de barras.';
+  const otro = it.codigo && qItemPorCodigo.get(it.codigo);
+  if (otro && otro.id !== it.id) return `Ese código ya lo usa "${tituloItem(otro)}".`;
+  const otroInv = it.inventario && qItemPorInventario.get(it.inventario);
+  if (otroInv && otroInv.id !== it.id) return `El inventario ${it.inventario} ya es de "${tituloItem(otroInv)}".`;
+  return null;
+}
+
 app.post('/items', soloAdmin, (req, res) => {
   const it = leerItem(req.body);
-  if (!it.codigo) return res.status(400).render('item-form', { item: it, error: 'Falta el código de barras.' });
-  if (qItemPorCodigo.get(it.codigo)) return res.status(400).render('item-form', { item: it, error: 'Ya existe un ítem con ese código.' });
-  const r = db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion, isbn, anio, portada) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.isbn, it.anio, it.portada);
+  const error = errorItem(it);
+  if (error) return res.status(400).render('item-form', { item: it, error });
+  const r = db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion, isbn, anio, portada, inventario, marbete, categoria) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.isbn, it.anio, it.portada, it.inventario || null, it.marbete, it.categoria);
   avisoGuardado(req, it, `"${tituloItem(it)}" quedó cargado.`);
   if (req.body.otro) return res.redirect(`/items/nuevo?tipo=${it.tipo}`);
   res.redirect(`/items/${r.lastInsertRowid}`);
+});
+
+// ---------- Libros sin código de barras ----------
+// Lista para pegarles la etiqueta y pasar el lector uno por uno.
+// Con ?codigo=… (viene de escanear un código que no existe) se elige a qué libro asignarlo.
+app.get('/items/sin-codigo', soloAdmin, (req, res) => {
+  const q = limpiar(req.query.q);
+  const codigo = limpiar(req.query.codigo);
+  const where = ['i.activo = 1', SQL_SIN_CODIGO];
+  const params = [];
+  if (q) {
+    where.push('(i.titulo LIKE ? OR i.autor LIKE ? OR i.marbete LIKE ? OR i.inventario = ?)');
+    params.push(`%${q}%`, `%${q}%`, `${q}%`, q.replace(/^0+(?=\d)/, ''));
+  }
+  const libros = db.prepare(`SELECT i.* FROM items i WHERE ${where.join(' AND ')}
+    ORDER BY COALESCE(i.inventario,'') = '', CAST(i.inventario AS INTEGER), i.titulo COLLATE NOCASE`).all(...params);
+  const total = q ? db.prepare(`SELECT COUNT(*) AS n FROM items i WHERE i.activo = 1 AND ${SQL_SIN_CODIGO}`).get().n : libros.length;
+  res.render('sin-codigo', { libros, total, q, codigo });
+});
+
+app.post('/items/:id/codigo', soloAdmin, (req, res) => {
+  const quiereJson = (req.get('accept') || '').includes('application/json');
+  const responder = (status, datos) => {
+    if (quiereJson) return res.status(status).json(datos);
+    flash(req, datos.error ? 'error' : 'ok', datos.error || datos.mensaje);
+    if (datos.error || req.body.volver !== 'item') return res.redirect(`/items/sin-codigo${req.body.q ? '?q=' + encodeURIComponent(req.body.q) : ''}`);
+    res.redirect(`/items/${req.params.id}`);
+  };
+  const item = qItem.get(Number(req.params.id));
+  if (!item) return responder(404, { error: 'Ese libro no existe.' });
+  const codigo = limpiar(req.body.codigo);
+  if (!codigo) return responder(400, { error: 'Falta el código.' });
+  const otro = qItemPorCodigo.get(codigo);
+  if (otro && otro.id !== item.id) return responder(409, { error: `Ese código ya lo tiene "${tituloItem(otro)}".` });
+  // Si el código es el ISBN y el libro no tenía, se guarda también como ISBN
+  const isbn = item.isbn || normalizarIsbn(codigo) || '';
+  db.prepare('UPDATE items SET codigo = ?, isbn = ? WHERE id = ?').run(codigo, isbn, item.id);
+  responder(200, { ok: true, codigo, mensaje: `"${tituloItem(item)}" ahora tiene el código ${codigo}.` });
 });
 
 function cargarItem(req, res, next) {
@@ -354,11 +422,10 @@ app.get('/items/:id/editar', soloAdmin, cargarItem, (req, res) => {
 app.post('/items/:id', soloAdmin, cargarItem, (req, res) => {
   const it = leerItem(req.body);
   it.id = req.item.id;
-  if (!it.codigo) return res.status(400).render('item-form', { item: it, error: 'Falta el código de barras.' });
-  const otro = qItemPorCodigo.get(it.codigo);
-  if (otro && otro.id !== it.id) return res.status(400).render('item-form', { item: it, error: 'Ese código ya lo usa otro ítem.' });
-  db.prepare('UPDATE items SET codigo=?, tipo=?, titulo=?, autor=?, editorial=?, descripcion=?, ubicacion=?, isbn=?, anio=?, portada=? WHERE id=?')
-    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.isbn, it.anio, it.portada, it.id);
+  const error = errorItem(it);
+  if (error) return res.status(400).render('item-form', { item: it, error });
+  db.prepare('UPDATE items SET codigo=?, tipo=?, titulo=?, autor=?, editorial=?, descripcion=?, ubicacion=?, isbn=?, anio=?, portada=?, inventario=?, marbete=?, categoria=? WHERE id=?')
+    .run(it.codigo, it.tipo, it.titulo, it.autor, it.editorial, it.descripcion, it.ubicacion, it.isbn, it.anio, it.portada, it.inventario || null, it.marbete, it.categoria, it.id);
   avisoGuardado(req, it, 'Cambios guardados.');
   res.redirect(`/items/${it.id}`);
 });
@@ -485,7 +552,7 @@ app.get('/prestamos', staff, (req, res) => {
   if (req.query.formato === 'csv') {
     const filas = [['Código', 'Tipo', 'Título', 'Persona', 'Rol', 'Curso', 'DNI', 'Salida', 'Vence', 'Devuelto', 'Registró']];
     for (const p of prestamos) {
-      filas.push([p.codigo, tipoLabel(p.tipo), tituloItem(p), nombreCompleto(p), rolLabel(p.rol), p.curso || '', p.dni || '',
+      filas.push([p.codigo || marbeteItem(p), tipoLabel(p.tipo), tituloItem(p), nombreCompleto(p), rolLabel(p.rol), p.curso || '', p.dni || '',
         fmtFecha(p.salida, true), fmtFecha(p.vence), fmtFecha(p.devuelto_en, true), [p.reg_apellido, p.reg_nombre].filter(Boolean).join(', ')]);
     }
     const csv = '﻿' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -634,6 +701,8 @@ app.post('/importar', soloAdmin, (req, res) => {
     return '';
   };
   let ok = 0;
+  let repetidos = 0;
+  let actualizados = 0;
   const errores = [];
   db.exec('BEGIN');
   try {
@@ -643,13 +712,31 @@ app.post('/importar', soloAdmin, (req, res) => {
       if (tipo === 'items') {
         const codigo = col(f, 'codigo', 'codigo de barras', 'barcode', 'isbn');
         const titulo = col(f, 'titulo', 'nombre');
+        // Excel guarda los números como 12.0: se deja solo la parte entera
+        const inventario = col(f, 'inventario', 'n inventario', 'nro inventario', 'numero de inventario', 'n° inventario')
+          .replace(/\.0+$/, '').replace(/^0+(?=\d)/, '');
+        const marbete = col(f, 'marbete', 'etiqueta').toUpperCase();
+        const categoria = col(f, 'categoria', 'genero');
         let t = norm(col(f, 'tipo'));
         t = t.startsWith('kit') ? 'kit' : t.startsWith('herr') ? 'herramienta' : 'libro';
-        if (!codigo) return errores.push(`Línea ${linea}: falta el código.`);
-        if (qItemPorCodigo.get(codigo)) return errores.push(`Línea ${linea}: el código ${codigo} ya existe.`);
-        db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion, isbn, anio) VALUES (?,?,?,?,?,?,?,?,?)')
-          .run(codigo, t, titulo, col(f, 'autor'), col(f, 'editorial'), col(f, 'descripcion'), col(f, 'ubicacion', 'estante'),
-            col(f, 'isbn'), col(f, 'ano', 'anio', 'ano de edicion').replace(/\D/g, '').slice(0, 4));
+        if (!codigo && !titulo && !inventario) return errores.push(`Línea ${linea}: no tiene código, título ni inventario.`);
+        if (!codigo && t !== 'libro') return errores.push(`Línea ${linea}: los kits y herramientas necesitan código.`);
+        if (codigo && qItemPorCodigo.get(codigo)) return errores.push(`Línea ${linea}: el código ${codigo} ya existe.`);
+        if (inventario && qItemPorInventario.get(inventario)) { repetidos++; return; }
+        // Si el libro ya estaba cargado (por ejemplo escaneando el ISBN) pero sin inventario,
+        // se le agregan los datos del marbete en vez de duplicarlo
+        if (inventario && t === 'libro' && titulo) {
+          const previo = db.prepare("SELECT * FROM items WHERE tipo = 'libro' AND COALESCE(inventario,'') = '' AND lower(trim(titulo)) = lower(?) ORDER BY id LIMIT 1").get(titulo);
+          if (previo) {
+            db.prepare("UPDATE items SET inventario = ?, marbete = ?, categoria = COALESCE(NULLIF(categoria,''), ?), autor = COALESCE(NULLIF(autor,''), ?), codigo = COALESCE(codigo, ?) WHERE id = ?")
+              .run(inventario, marbete, categoria, col(f, 'autor'), codigo || null, previo.id);
+            actualizados++;
+            return;
+          }
+        }
+        db.prepare('INSERT INTO items (codigo, tipo, titulo, autor, editorial, descripcion, ubicacion, isbn, anio, inventario, marbete, categoria) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(codigo || null, t, titulo, col(f, 'autor'), col(f, 'editorial'), col(f, 'descripcion'), col(f, 'ubicacion', 'estante'),
+            col(f, 'isbn'), col(f, 'ano', 'anio', 'ano de edicion').replace(/\D/g, '').slice(0, 4), inventario || null, marbete, categoria);
         ok++;
       } else {
         const rol = tipo === 'docentes' ? 'docente' : 'estudiante';
@@ -677,7 +764,8 @@ app.post('/importar', soloAdmin, (req, res) => {
     db.exec('ROLLBACK');
     return res.render('importar', { resultado: { error: 'Error al importar: ' + e.message } });
   }
-  res.render('importar', { resultado: { ok, errores } });
+  const sinCodigo = db.prepare(`SELECT COUNT(*) AS n FROM items i WHERE i.activo = 1 AND ${SQL_SIN_CODIGO}`).get().n;
+  res.render('importar', { resultado: { ok, errores, repetidos, actualizados, sinCodigo } });
 });
 
 // ---------- Mi cuenta ----------

@@ -12,12 +12,26 @@
     <%- include('partials/estado', { it: item, prestado: !!prestamo }) %>
   </div>
   <dl class="datos">
-    <div><dt>Código</dt><dd><code><%= item.codigo %></code></dd></div>
+    <div><dt>Código de barras</dt><dd><% if (item.codigo) { %><code><%= item.codigo %></code><% } else { %><span class="sin-codigo">Sin código</span><% } %></dd></div>
+    <% if (item.inventario) { %><div><dt>N° de inventario</dt><dd><%= item.inventario %></dd></div><% } %>
+    <% if (item.marbete) { %><div><dt>Marbete</dt><dd><%= item.marbete %></dd></div><% } %>
+    <% if (item.categoria) { %><div><dt>Categoría</dt><dd><%= item.categoria %></dd></div><% } %>
     <% if (item.isbn && item.isbn !== item.codigo) { %><div><dt>ISBN</dt><dd><code><%= item.isbn %></code></dd></div><% } %>
     <% if (item.anio) { %><div><dt>Año</dt><dd><%= item.anio %></dd></div><% } %>
     <% if (item.ubicacion) { %><div><dt>Ubicación</dt><dd><%= item.ubicacion %></dd></div><% } %>
     <% if (item.descripcion) { %><div class="datos-ancho"><dt>Descripción / contenido</dt><dd class="pre"><%= item.descripcion %></dd></div><% } %>
   </dl>
+  <% if (!item.codigo && user.rol === 'admin') { %>
+  <form method="post" action="/items/<%= item.id %>/codigo" class="asignar-codigo" autocomplete="off">
+    <input type="hidden" name="volver" value="item">
+    <label for="codigo-asignar">Este libro todavía no tiene código de barras. Pegale la etiqueta y pasá el lector:</label>
+    <div class="escaner-fila">
+      <input id="codigo-asignar" name="codigo" required placeholder="Código de barras">
+      <button type="button" class="btn btn-sec" data-camara="codigo-asignar" data-enviar="1">Cámara</button>
+      <button class="btn">Guardar</button>
+    </div>
+  </form>
+  <% } %>
   <% const falta = faltantes(item); if (falta.length) { %>
   <p class="aviso aviso-pendiente">Faltan datos: <%= falta.join(', ') %>.
     <% if (user.rol === 'admin') { %><a href="/items/<%= item.id %>/editar">Completar ahora</a><% } %></p>

@@ -3,7 +3,17 @@
   <h1>No hay nada cargado con ese código</h1>
   <p>Código leído: <code class="codigo-grande"><%= codigo %></code></p>
   <% if (user.rol === 'admin') { %>
+    <% if (sinCodigo) { %>
+    <p>¿Es un libro del catálogo que todavía no tenía código? Buscalo y asignale este.</p>
+    <form class="filtros" method="get" action="/items/sin-codigo" autocomplete="off">
+      <input type="hidden" name="codigo" value="<%= codigo %>">
+      <input type="search" name="q" placeholder="Título, autor, marbete o n° de inventario" autofocus>
+      <button class="btn">Buscar</button>
+    </form>
+    <p>Si es un ítem nuevo, cargalo ahora y queda listo para prestar.</p>
+    <% } else { %>
     <p>¿Es un ítem nuevo? Cargalo ahora y queda listo para prestar.</p>
+    <% } %>
     <p class="acciones">
       <a class="btn" href="/items/nuevo?codigo=<%= encodeURIComponent(codigo) %>&tipo=libro">Cargar como libro</a>
       <a class="btn btn-sec" href="/items/nuevo?codigo=<%= encodeURIComponent(codigo) %>&tipo=kit">Cargar como kit</a>
