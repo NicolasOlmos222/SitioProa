@@ -98,6 +98,9 @@ if (colCodigo && colCodigo.notnull) {
   }
   db.exec('PRAGMA foreign_keys = ON;');
 }
+const columnasPrestamos = db.prepare('PRAGMA table_info(prestamos)').all().map((c) => c.name);
+// Cuándo se mandó el mail de recordatorio a quien tiene el préstamo
+if (!columnasPrestamos.includes('aviso_mail_en')) db.exec('ALTER TABLE prestamos ADD COLUMN aviso_mail_en TEXT');
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_items_inventario ON items(inventario) WHERE inventario IS NOT NULL AND inventario <> ''");
 
 module.exports = { db, DB_PATH };

@@ -44,6 +44,10 @@ También se puede usar el *Build Pack* **Dockerfile**: en ese caso agregá un *P
 | `PRESTAMO_DIAS_LIBRO` | Días para devolver un libro | 14 |
 | `PRESTAMO_DIAS_KIT` | Días para devolver un kit/herramienta | 7 |
 | `PRESTAMO_DIAS_AVISO` | Días afuera a partir de los cuales un préstamo aparece en el aviso del inicio | 15 |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Servidor de correo para los avisos por mail (con Gmail: smtp.gmail.com, 587, la cuenta y una contraseña de aplicación). Sin `SMTP_HOST` no se mandan mails | — |
+| `MAIL_FROM` | Remitente de los mails, por ejemplo `Biblioteca Proa <biblioteca@...>` | `SMTP_USER` |
+| `MAIL_HORA` | Desde qué hora se mandan los avisos (lunes a viernes) | 8 |
+| `APP_URL` | Dirección de la app, para el link en los mails | — |
 | `TZ` | Zona horaria | America/Argentina/Buenos_Aires |
 | `GOOGLE_BOOKS_API_KEY` | Opcional. Clave de la API de Google Books para buscar libros por ISBN. Sin clave se usa Open Library y Google sin clave (que a veces rechaza por cupo) | vacía |
 
