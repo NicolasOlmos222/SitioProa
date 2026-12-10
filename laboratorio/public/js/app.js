@@ -71,7 +71,9 @@
       abrirCamara({}, function (texto) {
         input.value = texto.trim();
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        if (btn.dataset.enviar && input.form) input.form.submit();
+        if (btn.dataset.enviar && input.form) {
+          if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+        }
         else input.focus();
       });
     });
@@ -256,25 +258,155 @@
     actualizar();
   }
 
-  // ---------- Importar: leer archivo ----------
+  // ---------- Importar: leer archivo (CSV o Excel) ----------
   var archivo = document.getElementById('archivo-csv');
   if (archivo) {
+    var contenido = document.getElementById('contenido-csv');
+    var archivoEstado = document.getElementById('archivo-estado');
+    var avisarArchivo = function (t) { archivoEstado.textContent = t; archivoEstado.hidden = !t; };
     archivo.addEventListener('change', function () {
       var f = archivo.files[0];
+      avisarArchivo('');
       if (!f) return;
+      if (/\.xlsx$/i.test(f.name)) {
+        avisarArchivo('Leyendo el Excel…');
+        f.arrayBuffer().then(excelACsv).then(function (r) {
+          contenido.value = r.csv;
+          avisarArchivo('Se leyeron ' + r.filas + ' filas de la hoja «' + r.hoja + '». Revisá que estén bien y tocá Importar.');
+        }).catch(function (e) {
+          avisarArchivo('No pude leer ese Excel (' + (e && e.message ? e.message : e) + '). Probá guardarlo como CSV.');
+        });
+        return;
+      }
       var lector = new FileReader();
       lector.onload = function () {
         var txt = lector.result;
         // Excel en Windows suele guardar en Latin-1: si aparecen caracteres rotos, se relee así
         if (txt.indexOf('�') >= 0) {
           var l2 = new FileReader();
-          l2.onload = function () { document.getElementById('contenido-csv').value = l2.result; };
+          l2.onload = function () { contenido.value = l2.result; };
           l2.readAsText(f, 'windows-1252');
-        } else document.getElementById('contenido-csv').value = txt;
+        } else contenido.value = txt;
       };
       lector.readAsText(f, 'utf-8');
     });
   }
+
+  // Un .xlsx es un zip con XML adentro. Se lee la primera hoja y se pasa a CSV con ';'.
+  function excelACsv(buf) {
+    var bytes = new Uint8Array(buf);
+    var dv = new DataView(buf);
+    var fin = -1;
+    for (var i = bytes.length - 22; i >= 0 && i > bytes.length - 70000; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+    }
+    if (fin < 0) return Promise.reject(new Error('no es un archivo .xlsx'));
+    var entradas = {};
+    var p = dv.getUint32(fin + 16, true);
+    var n = dv.getUint16(fin + 10, true);
+    var dec = new TextDecoder();
+    for (var k = 0; k < n; k++) {
+      var nombreLen = dv.getUint16(p + 28, true);
+      var nombre = dec.decode(bytes.subarray(p + 46, p + 46 + nombreLen));
+      entradas[nombre] = { metodo: dv.getUint16(p + 10, true), tam: dv.getUint32(p + 20, true), local: dv.getUint32(p + 42, true) };
+      p += 46 + nombreLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+    }
+    function leer(nombre) {
+      var e = entradas[nombre];
+      if (!e) return Promise.resolve(null);
+      var ini = e.local + 30 + dv.getUint16(e.local + 26, true) + dv.getUint16(e.local + 28, true);
+      var datos = bytes.subarray(ini, ini + e.tam);
+      if (e.metodo === 0) return Promise.resolve(dec.decode(datos));
+      if (!window.DecompressionStream) return Promise.reject(new Error('el navegador es muy viejo'));
+      var flujo = new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Response(flujo).text();
+    }
+    var xml = function (t) { return new DOMParser().parseFromString(t, 'application/xml'); };
+    var porTag = function (nodo, tag) { return Array.prototype.slice.call(nodo.getElementsByTagNameNS('*', tag)); };
+    var textoDe = function (nodo) { return porTag(nodo, 't').map(function (t) { return t.textContent; }).join(''); };
+    return Promise.all([leer('xl/workbook.xml'), leer('xl/_rels/workbook.xml.rels'), leer('xl/sharedStrings.xml')]).then(function (r) {
+      var libro = xml(r[0]);
+      var hoja = porTag(libro, 'sheet')[0];
+      if (!hoja) throw new Error('no tiene hojas');
+      var rid = hoja.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || hoja.getAttribute('r:id');
+      var rel = porTag(xml(r[1]), 'Relationship').filter(function (x) { return x.getAttribute('Id') === rid; })[0];
+      var destino = rel.getAttribute('Target').replace(/^\//, '');
+      if (destino.indexOf('xl/') !== 0) destino = 'xl/' + destino;
+      var compartidos = r[2] ? porTag(xml(r[2]), 'si').map(textoDe) : [];
+      return leer(destino).then(function (t) {
+        var filas = [];
+        porTag(xml(t), 'row').forEach(function (row) {
+          var fila = [];
+          porTag(row, 'c').forEach(function (c) {
+            var col = 0;
+            (c.getAttribute('r') || '').replace(/^[A-Z]+/, function (letras) {
+              for (var j = 0; j < letras.length; j++) col = col * 26 + letras.charCodeAt(j) - 64;
+              return '';
+            });
+            col = col ? col - 1 : fila.length;
+            var v = porTag(c, 'v')[0];
+            var tipo = c.getAttribute('t');
+            var val = '';
+            if (tipo === 's') val = v ? compartidos[Number(v.textContent)] || '' : '';
+            else if (tipo === 'inlineStr') val = textoDe(c);
+            else if (v) val = tipo ? v.textContent : String(Number(v.textContent));
+            while (fila.length < col) fila.push('');
+            fila[col] = val;
+          });
+          if (fila.some(function (x) { return String(x).trim(); })) filas.push(fila);
+        });
+        var csv = filas.map(function (f) {
+          return f.map(function (x) {
+            x = String(x).replace(/\r?\n/g, ' ');
+            return /[;"]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x;
+          }).join(';');
+        }).join('\n');
+        return { csv: csv, filas: Math.max(filas.length - 1, 0), hoja: hoja.getAttribute('name') };
+      });
+    });
+  }
+
+  // ---------- Asignar códigos a libros que no tienen ----------
+  // Cada fila se guarda sin recargar la página y el cursor pasa a la siguiente.
+  document.querySelectorAll('form[data-asignar]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = form.querySelector('input[name=codigo]');
+      var estado = form.querySelector('.lc-estado');
+      var codigo = input.value.trim();
+      if (!codigo) return;
+      estado.textContent = 'Guardando…';
+      estado.className = 'lc-estado';
+      fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({ codigo: codigo }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) {
+          estado.textContent = j.error;
+          estado.className = 'lc-estado lc-error';
+          input.select();
+          return;
+        }
+        var li = form.closest('li');
+        li.classList.add('lc-listo');
+        form.querySelectorAll('input, button').forEach(function (el) { el.disabled = true; });
+        estado.textContent = 'Listo';
+        estado.className = 'lc-estado lc-ok';
+        var cuenta = document.getElementById('sin-codigo-cuenta');
+        if (cuenta) {
+          var pend = document.querySelectorAll('.lista-codigos li:not(.lc-listo)').length;
+          cuenta.textContent = pend ? 'Quedan ' + pend + ' en esta lista' : 'Listo, no quedan libros en esta lista';
+        }
+        var sig = li.nextElementSibling;
+        while (sig && sig.classList.contains('lc-listo')) sig = sig.nextElementSibling;
+        if (sig) sig.querySelector('input[name=codigo]').focus();
+      }).catch(function () {
+        estado.textContent = 'No se pudo guardar. Revisá la conexión.';
+        estado.className = 'lc-estado lc-error';
+      });
+    });
+  });
 
   // ---------- Datos del libro: ISBN, foto y lectura de texto (OCR) ----------
   var formItem = document.getElementById('form-item');

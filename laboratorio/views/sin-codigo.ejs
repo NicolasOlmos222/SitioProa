@@ -1,0 +1,46 @@
+<%- include('partials/head', { titulo: 'Libros sin código de barras' }) %>
+<p class="migas"><a href="/items">Catálogo</a> / Sin código de barras</p>
+<section class="bloque">
+<% if (codigo) { %>
+  <h1>¿A qué libro le corresponde este código?</h1>
+  <p>Código leído: <code class="codigo-grande"><%= codigo %></code></p>
+  <p class="nota">Buscá el libro por título, autor, marbete o número de inventario y tocá <b>Es este</b>.</p>
+<% } else { %>
+  <h1>Libros sin código de barras</h1>
+  <p>Pegale la etiqueta al libro, buscalo acá (por el número de inventario del marbete es lo más rápido) y pasá el lector en su casillero. Se guarda solo y salta al siguiente.</p>
+<% } %>
+  <form class="filtros" method="get" autocomplete="off">
+    <% if (codigo) { %><input type="hidden" name="codigo" value="<%= codigo %>"><% } %>
+    <input type="search" name="q" value="<%= q %>" placeholder="Título, autor, marbete o n° de inventario" <%= codigo || q ? 'autofocus' : '' %>>
+    <button class="btn btn-sec">Buscar</button>
+    <% if (q) { %><a class="btn btn-sec" href="/items/sin-codigo<%= codigo ? '?codigo=' + encodeURIComponent(codigo) : '' %>">Ver todos</a><% } %>
+  </form>
+
+<% if (!libros.length) { %>
+  <p class="vacio"><%= q ? 'Ningún libro sin código coincide con la búsqueda.' : 'Todos los libros tienen código de barras.' %></p>
+<% } else { %>
+  <p class="gris" id="sin-codigo-cuenta"><%= q ? libros.length + ' de ' + total : total %> libro<%= total === 1 ? '' : 's' %> sin código</p>
+  <ol class="lista-codigos">
+  <% for (const l of libros) { %>
+    <li>
+      <span class="lc-marbete"><% if (l.inventario) { %><b><%= l.inventario %></b><% } %><% if (l.marbete) { %><small><%= l.marbete %></small><% } %></span>
+      <span class="lc-libro"><a href="/items/<%= l.id %>"><%= tituloItem(l) %></a><% if (l.autor || l.categoria) { %><small class="gris"><%= [l.autor, l.categoria].filter(Boolean).join(' · ') %></small><% } %></span>
+      <form method="post" action="/items/<%= l.id %>/codigo" class="lc-form" <%= codigo ? '' : 'data-asignar' %>>
+        <% if (q) { %><input type="hidden" name="q" value="<%= q %>"><% } %>
+        <% if (codigo) { %>
+          <input type="hidden" name="codigo" value="<%= codigo %>">
+          <input type="hidden" name="volver" value="item">
+          <button class="btn btn-chico">Es este</button>
+        <% } else { %>
+          <input name="codigo" id="cod-<%= l.id %>" aria-label="Código de barras de <%= tituloItem(l) %>" placeholder="Código" required>
+          <button type="button" class="btn btn-sec btn-chico" data-camara="cod-<%= l.id %>" data-enviar="1" title="Leer con la cámara">Cámara</button>
+          <button class="btn btn-chico">Guardar</button>
+        <% } %>
+        <span class="lc-estado" role="status"></span>
+      </form>
+    </li>
+  <% } %>
+  </ol>
+<% } %>
+</section>
+<%- include('partials/foot') %>

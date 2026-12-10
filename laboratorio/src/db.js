@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
 
 CREATE TABLE IF NOT EXISTS items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  codigo TEXT NOT NULL UNIQUE,
+  codigo TEXT UNIQUE,
   tipo TEXT NOT NULL CHECK (tipo IN ('libro','kit','herramienta')),
   titulo TEXT NOT NULL,
   autor TEXT,
@@ -68,8 +68,36 @@ CREATE TABLE IF NOT EXISTS sesiones (
 
 // Columnas agregadas después de la primera versión (bases ya creadas)
 const columnasItems = db.prepare('PRAGMA table_info(items)').all().map((c) => c.name);
-for (const [col, def] of [['isbn', 'TEXT'], ['anio', 'TEXT'], ['portada', 'TEXT']]) {
+for (const [col, def] of [['isbn', 'TEXT'], ['anio', 'TEXT'], ['portada', 'TEXT'],
+  ['inventario', 'TEXT'], ['marbete', 'TEXT'], ['categoria', 'TEXT']]) {
   if (!columnasItems.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${def}`);
 }
+
+// Al principio el código de barras era obligatorio. Ahora un libro puede estar cargado
+// solo con su número de inventario y recibir el código más adelante. SQLite no deja
+// sacar un NOT NULL, así que se rehace la tabla (mismo contenido, mismos ids).
+const colCodigo = db.prepare('PRAGMA table_info(items)').all().find((c) => c.name === 'codigo');
+if (colCodigo && colCodigo.notnull) {
+  const cols = db.prepare('PRAGMA table_info(items)').all().map((c) => c.name).join(', ');
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN');
+  try {
+    const sqlViejo = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'").get().sql;
+    const sqlNuevo = sqlViejo
+      .replace(/CREATE TABLE\s+"?items"?/i, 'CREATE TABLE items_nueva')
+      .replace(/codigo\s+TEXT\s+NOT\s+NULL\s+UNIQUE/i, 'codigo TEXT UNIQUE');
+    db.exec(sqlNuevo);
+    db.exec(`INSERT INTO items_nueva (${cols}) SELECT ${cols} FROM items`);
+    db.exec('DROP TABLE items');
+    db.exec('ALTER TABLE items_nueva RENAME TO items');
+    db.exec("UPDATE items SET codigo = NULL WHERE codigo = ''");
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  db.exec('PRAGMA foreign_keys = ON;');
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_items_inventario ON items(inventario) WHERE inventario IS NOT NULL AND inventario <> ''");
 
 module.exports = { db, DB_PATH };
