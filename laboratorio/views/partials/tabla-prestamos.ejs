@@ -1,16 +1,19 @@
 <div class="tabla-scroll">
 <table class="tabla">
   <thead><tr>
-    <th>Ítem</th><th>Quién lo tiene</th><th>Salió</th><th>Vence</th>
+    <th>Ítem</th><th>Quién lo tiene</th><th>Desde</th><th>Vence</th>
     <% if (typeof conDevuelto !== 'undefined' && conDevuelto) { %><th>Devuelto</th><% } %>
     <th></th>
   </tr></thead>
   <tbody>
-  <% for (const p of lista) { const vencido = !p.devuelto_en && p.vence && p.vence < hoy; %>
-    <tr class="<%= vencido ? 'fila-vencida' : '' %>">
+  <% for (const p of lista) {
+       const vencido = !p.devuelto_en && p.vence && p.vence < hoy;
+       const dias = p.devuelto_en ? null : diasDesde(p.salida);
+       const demorado = dias !== null && dias >= DIAS_AVISO; %>
+    <tr class="<%= vencido ? 'fila-vencida' : demorado ? 'fila-demorada' : '' %>">
       <td><a href="/items/<%= p.item_id %>"><%= tituloItem(p) %></a><br><small class="gris"><%= tipoLabel(p.tipo) %><% if (p.codigo) { %> · <code><%= p.codigo %></code><% } else if (p.inventario) { %> · <%= marbeteItem(p) %><% } %></small></td>
       <td><a href="/personas/<%= p.persona_id %>"><%= nombreCompleto(p) %></a><br><small class="gris"><%= rolLabel(p.rol) %><%= p.curso ? ' · ' + p.curso : '' %></small></td>
-      <td data-l="Salió"><%= fmtFecha(p.salida) %></td>
+      <td data-l="Desde"><%= fmtFecha(p.salida) %><% if (dias !== null) { %><br><small class="<%= demorado ? 'dias-demorado' : 'gris' %>"><%= dias === 0 ? 'hoy' : dias === 1 ? 'hace 1 día' : 'hace ' + dias + ' días' %></small><% } %></td>
       <td data-l="Vence"><%= fmtFecha(p.vence) %><% if (vencido) { %> <span class="sello sello-vencido">Vencido</span><% } %></td>
       <% if (typeof conDevuelto !== 'undefined' && conDevuelto) { %><td data-l="Devuelto"><%= p.devuelto_en ? fmtFecha(p.devuelto_en) : '—' %></td><% } %>
       <td class="der">

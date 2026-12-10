@@ -43,6 +43,7 @@ También se puede usar el *Build Pack* **Dockerfile**: en ese caso agregá un *P
 | `NOMBRE_INSTITUCION` | Nombre que aparece arriba | Biblioteca Proa |
 | `PRESTAMO_DIAS_LIBRO` | Días para devolver un libro | 14 |
 | `PRESTAMO_DIAS_KIT` | Días para devolver un kit/herramienta | 7 |
+| `PRESTAMO_DIAS_AVISO` | Días afuera a partir de los cuales un préstamo aparece en el aviso del inicio | 15 |
 | `TZ` | Zona horaria | America/Argentina/Buenos_Aires |
 | `GOOGLE_BOOKS_API_KEY` | Opcional. Clave de la API de Google Books para buscar libros por ISBN. Sin clave se usa Open Library y Google sin clave (que a veces rechaza por cupo) | vacía |
 

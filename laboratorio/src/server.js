@@ -14,6 +14,8 @@ const { normalizarIsbn, buscarLibro } = require('./isbn');
 const PORT = Number(process.env.PORT || 3000);
 const DIAS_LIBRO = Number(process.env.PRESTAMO_DIAS_LIBRO || 14);
 const DIAS_KIT = Number(process.env.PRESTAMO_DIAS_KIT || 7);
+// A partir de cuántos días afuera se avisa en el inicio y en la lista de préstamos
+const DIAS_AVISO = Number(process.env.PRESTAMO_DIAS_AVISO || 15);
 const NOMBRE_INSTITUCION = process.env.NOMBRE_INSTITUCION || 'Biblioteca Proa';
 
 // ---------- Admin inicial ----------
@@ -96,6 +98,8 @@ app.use((req, res, next) => {
   res.locals.marbeteItem = marbeteItem;
   res.locals.rolLabel = rolLabel;
   res.locals.hoy = hoyISO();
+  res.locals.diasDesde = diasDesde;
+  res.locals.DIAS_AVISO = DIAS_AVISO;
   next();
 });
 
@@ -141,6 +145,12 @@ function sumarDias(dias) {
   d.setDate(d.getDate() + dias);
   const off = d.getTimezoneOffset();
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+}
+// Días enteros entre la fecha (AAAA-MM-DD...) y hoy
+function diasDesde(s) {
+  if (!s) return 0;
+  const f = String(s).slice(0, 10);
+  return Math.round((Date.parse(hoyISO()) - Date.parse(f)) / 86400000);
 }
 function fmtFecha(s, conHora = false) {
   if (!s) return '';
@@ -235,7 +245,11 @@ app.get('/', auth(), (req, res) => {
   const hoy = hoyISO();
   const activos = db.prepare(`${SQL_PRESTAMOS} WHERE p.devuelto_en IS NULL ORDER BY p.vence ASC LIMIT 200`).all();
   const misKits = activos.filter((p) => p.persona_id === req.user.id);
-  const vencidos = activos.filter((p) => p.vence && p.vence < hoy);
+  // Préstamos que ya cumplieron DIAS_AVISO días afuera (los más viejos primero)
+  const demorados = db.prepare(`${SQL_PRESTAMOS} WHERE p.devuelto_en IS NULL AND date(p.salida) <= ? ORDER BY p.salida ASC`).all(sumarDias(-DIAS_AVISO));
+  const idsDemorados = new Set(demorados.map((p) => p.id));
+  // Los vencidos que no aparecen ya en la lista anterior (kits, o fechas de devolución cortas)
+  const vencidos = activos.filter((p) => p.vence && p.vence < hoy && !idsDemorados.has(p.id));
   const stats = db.prepare(`
     SELECT
       (SELECT COUNT(*) FROM items WHERE activo = 1 AND tipo = 'libro') AS libros,
@@ -245,7 +259,7 @@ app.get('/', auth(), (req, res) => {
       (SELECT COUNT(*) FROM items i WHERE i.activo = 1 AND ${SQL_INCOMPLETO}) AS incompletos,
       (SELECT COUNT(*) FROM items i WHERE i.activo = 1 AND ${SQL_SIN_CODIGO}) AS sinCodigo`).get();
   const ultimos = db.prepare(`${SQL_PRESTAMOS} ORDER BY COALESCE(p.devuelto_en, p.salida) DESC LIMIT 8`).all();
-  res.render('inicio', { activos, misKits, vencidos, stats, ultimos });
+  res.render('inicio', { activos, misKits, demorados, vencidos, stats, ultimos });
 });
 
 // ---------- Escaneo ----------
@@ -533,34 +547,37 @@ app.post('/items/:id/devolver', staff, cargarItem, (req, res) => {
 
 // ---------- Préstamos ----------
 app.get('/prestamos', staff, (req, res) => {
-  const vista = ['activos', 'vencidos', 'historial'].includes(req.query.vista) ? req.query.vista : 'activos';
+  const vista = ['activos', 'demorados', 'vencidos', 'historial'].includes(req.query.vista) ? req.query.vista : 'activos';
   const tipo = ['libro', 'kits'].includes(req.query.tipo) ? req.query.tipo : '';
   const q = limpiar(req.query.q);
   const where = [];
   const params = [];
   if (vista === 'activos') where.push('p.devuelto_en IS NULL');
+  if (vista === 'demorados') { where.push('p.devuelto_en IS NULL AND date(p.salida) <= ?'); params.push(sumarDias(-DIAS_AVISO)); }
   if (vista === 'vencidos') { where.push('p.devuelto_en IS NULL AND p.vence < ?'); params.push(hoyISO()); }
   if (tipo === 'libro') where.push("i.tipo = 'libro'");
   if (tipo === 'kits') where.push("i.tipo <> 'libro'");
   if (q) {
-    where.push('(i.titulo LIKE ? OR i.codigo LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ? OR u.curso LIKE ?)');
+    where.push('(i.titulo LIKE ? OR i.autor LIKE ? OR i.codigo LIKE ? OR i.inventario LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ? OR u.curso LIKE ?)');
     const like = `%${q}%`;
-    params.push(like, like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like, like);
   }
-  const orden = vista === 'historial' ? 'p.salida DESC' : 'p.vence ASC';
+  // En los activos, primero lo que hace más tiempo que está afuera
+  const orden = vista === 'historial' ? 'p.salida DESC' : 'p.salida ASC';
   const prestamos = db.prepare(`${SQL_PRESTAMOS} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${orden} LIMIT 500`).all(...params);
   if (req.query.formato === 'csv') {
-    const filas = [['Código', 'Tipo', 'Título', 'Persona', 'Rol', 'Curso', 'DNI', 'Salida', 'Vence', 'Devuelto', 'Registró']];
+    const filas = [['Código', 'Tipo', 'Título', 'Persona', 'Rol', 'Curso', 'DNI', 'Salida', 'Días afuera', 'Vence', 'Devuelto', 'Registró']];
     for (const p of prestamos) {
       filas.push([p.codigo || marbeteItem(p), tipoLabel(p.tipo), tituloItem(p), nombreCompleto(p), rolLabel(p.rol), p.curso || '', p.dni || '',
-        fmtFecha(p.salida, true), fmtFecha(p.vence), fmtFecha(p.devuelto_en, true), [p.reg_apellido, p.reg_nombre].filter(Boolean).join(', ')]);
+        fmtFecha(p.salida, true), p.devuelto_en ? '' : diasDesde(p.salida), fmtFecha(p.vence), fmtFecha(p.devuelto_en, true), [p.reg_apellido, p.reg_nombre].filter(Boolean).join(', ')]);
     }
     const csv = '﻿' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="prestamos-${vista}-${hoyISO()}.csv"`);
     return res.send(csv);
   }
-  res.render('prestamos', { prestamos, vista, tipo, q });
+  const cuentaDemorados = db.prepare('SELECT COUNT(*) AS n FROM prestamos WHERE devuelto_en IS NULL AND date(salida) <= ?').get(sumarDias(-DIAS_AVISO)).n;
+  res.render('prestamos', { prestamos, vista, tipo, q, cuentaDemorados });
 });
 
 // ---------- Personas ----------

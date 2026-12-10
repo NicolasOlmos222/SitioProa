@@ -6,7 +6,7 @@
 
 <div class="cifras">
   <div><b><%= stats.afuera %></b><span>afuera ahora</span></div>
-  <div class="<%= vencidos.length ? 'cifra-alerta' : '' %>"><b><%= vencidos.length %></b><span>vencidos</span></div>
+  <div class="<%= demorados.length ? 'cifra-alerta' : '' %>"><b><%= demorados.length %></b><span><%= DIAS_AVISO %> días o más</span></div>
   <div><b><%= stats.libros %></b><span>libros</span></div>
   <div><b><%= stats.kits %></b><span>kits y herramientas</span></div>
   <div><b><%= stats.estudiantes %></b><span>estudiantes</span></div>
@@ -28,9 +28,20 @@
 </section>
 <% } %>
 
+<% if (demorados.length) { %>
+<section class="bloque bloque-demorados">
+  <div class="titulo-con-accion">
+    <h2>Hace <%= DIAS_AVISO %> días o más que están afuera</h2>
+    <a href="/prestamos?vista=demorados">Ver lista</a>
+  </div>
+  <p class="gris"><%= demorados.length === 1 ? 'Este préstamo ya cumplió' : 'Estos ' + demorados.length + ' préstamos ya cumplieron' %> <%= DIAS_AVISO %> días. Conviene pedir la devolución o renovarlo.</p>
+  <%- include('partials/tabla-prestamos', { lista: demorados }) %>
+</section>
+<% } %>
+
 <% if (vencidos.length) { %>
 <section class="bloque bloque-alerta">
-  <h2>Vencidos</h2>
+  <h2>Otros vencidos</h2>
   <%- include('partials/tabla-prestamos', { lista: vencidos }) %>
 </section>
 <% } %>
